@@ -11,7 +11,7 @@
 
 ### Technical Maintenance
 
-* Flyway migration V1_8_0_15 (tank_maintenance_profile + water_change tables)
+* Flyway migration V1_8_0_15-16 (tank_maintenance_profile + water_change tables)
 
 ## Release 1.4.0
 
