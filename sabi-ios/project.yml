@@ -1,0 +1,71 @@
+name: SabiApp
+options:
+  bundleIdPrefix: de.bluewhale.sabi
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  generateEmptySchemes: false
+  developmentRegion: en
+  knownRegions:
+    - en
+    - de
+    - es
+    - fr
+    - it
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: "0.1.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: true
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    from: "7.0.0"
+targets:
+  SabiApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: SabiApp
+        excludes:
+          - "**/.DS_Store"
+    dependencies:
+      - package: GRDB
+        product: GRDB
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.bluewhale.sabi.app
+        INFOPLIST_FILE: SabiApp/App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+  SabiAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: SabiAppTests
+        excludes:
+          - "**/.DS_Store"
+    dependencies:
+      - target: SabiApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.bluewhale.sabi.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+  SabiAppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: SabiAppUITests
+        excludes:
+          - "**/.DS_Store"
+    dependencies:
+      - target: SabiApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.bluewhale.sabi.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
