@@ -328,3 +328,20 @@ except Exception:
     return 1
 }
 
+# Resolve a template name to its content using the priority stack (see resolve_template).
+# Prints the resolved template file's content on stdout; returns 1 if not found.
+# Usage: CONTENT=$(resolve_template_content "template-name" "$REPO_ROOT")
+resolve_template_content() {
+    local template_name="$1"
+    local repo_root="$2"
+
+    case "$template_name" in ""|*[!a-z0-9-]*) return 1 ;; esac
+
+    local template_path
+    if ! template_path=$(resolve_template "$template_name" "$repo_root"); then
+        return 1
+    fi
+
+    cat -- "$template_path"
+}
+
