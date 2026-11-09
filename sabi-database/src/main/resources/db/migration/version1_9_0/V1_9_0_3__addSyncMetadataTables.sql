@@ -13,6 +13,13 @@
 -- length — bounded VARCHARs are used instead (the values are short enum-like strings or keys).
 -- User FKs intentionally have no ON DELETE CASCADE (existing schema convention): account
 -- deletion removes the user's sync rows at application level before deleting the user (GDPR).
+--
+-- Deviation from data-model.md §2 (documented 2026-11-09): the spec references "linked
+-- devices' checkpoints" for change-log retention and tombstone ack-gating (R6) and defines
+-- per-category cursors in POST /sync/ack, but §2 sketches no storage for them.
+-- sync_device_checkpoint fills that gap: one row per (user, device, category) holding the
+-- last acknowledged sync_change_log.id. A JSON column on sync_device_link was rejected —
+-- MIN(cursor) across devices and per-category pending counts must stay SQL-queryable.
 
 CREATE TABLE `sync_change_log`
 (
@@ -79,6 +86,24 @@ CREATE TABLE `sync_device_link`
     ENGINE = InnoDB
     DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci
     COMMENT = 'Devices linked to an account; tombstone ack-gating + per-device backlog metrics';
+
+CREATE TABLE `sync_device_checkpoint`
+(
+    `user_id`    BIGINT(20) UNSIGNED NOT NULL,
+    `device_id`  VARCHAR(64)         NOT NULL,
+    `category`   VARCHAR(64)         NOT NULL COMMENT 'Data category; matches sync_change_log.entity_type',
+    `ack_cursor` BIGINT(20) UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Last acknowledged sync_change_log.id for this category (0 = nothing acked yet). Column named ack_cursor because CURSOR is a reserved word in MariaDB',
+    `updated_at` TIMESTAMP           NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`user_id`, `device_id`, `category`),
+    CONSTRAINT `fk_sync_device_checkpoint_user`
+        FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
+    CONSTRAINT `fk_sync_device_checkpoint_link`
+        FOREIGN KEY (`user_id`, `device_id`) REFERENCES `sync_device_link` (`user_id`, `device_id`)
+        ON DELETE CASCADE
+)
+    ENGINE = InnoDB
+    DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci
+    COMMENT = 'Per-device, per-category acknowledged pull position; drives pendingRemoteChanges, change-log pruning and tombstone ack-gating (R6, FR-028)';
 
 CREATE TABLE `sync_consent`
 (

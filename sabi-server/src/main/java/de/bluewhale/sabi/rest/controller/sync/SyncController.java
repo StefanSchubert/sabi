@@ -1,0 +1,78 @@
+/*
+ * Copyright (c) 2026 by Stefan Schubert under the MIT License (MIT).
+ * See project LICENSE file for the detailed terms and conditions.
+ */
+
+package de.bluewhale.sabi.rest.controller.sync;
+
+import de.bluewhale.sabi.model.sync.SyncSessionRequestTo;
+import de.bluewhale.sabi.model.sync.SyncSessionResponseTo;
+import de.bluewhale.sabi.services.sync.SyncApiException;
+import de.bluewhale.sabi.services.sync.SyncSessionService;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.security.Principal;
+
+/**
+ * Versioned sync REST API (spec 008-native-ios-client, contracts/sync-api.md).
+ * Born versioned under {@code /api/v1/sync} — no legacy alias exists (FR-041).
+ *
+ * <p>Security (FR-049): the acting user is always the JWT principal — a user id in any
+ * request body is never honored. Missing/invalid tokens are rejected by the existing
+ * {@code JWTAuthorizationFilter} + security chain before reaching this controller.
+ * Errors are problem JSON ({@code application/problem+json}) with a machine-readable
+ * {@code code} and PII-free {@code detail} (FR-051).
+ */
+@RestController
+@RequestMapping("/api/v1/sync")
+public class SyncController {
+
+    private final SyncSessionService syncSessionService;
+
+    public SyncController(SyncSessionService syncSessionService) {
+        this.syncSessionService = syncSessionService;
+    }
+
+    /**
+     * Starts/negotiates a sync session (contracts/sync-api.md): picks the highest mutually
+     * supported protocol version and returns per-category server cursors + backlog.
+     * No idempotency key required — the operation is a negotiation with an idempotent
+     * device-link upsert (re-POSTing yields the same result).
+     */
+    @Operation(summary = "Start/negotiate a sync session (protocol version + per-category cursors and backlog)")
+    @PostMapping(value = "/session", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> startSession(@Valid @RequestBody SyncSessionRequestTo request, Principal principal) {
+        try {
+            if (principal == null || principal.getName() == null) {
+                // Unreachable while the security chain requires authentication for /api/**,
+                // but keep the contract's 401 behavior explicit and PII-free.
+                throw new SyncApiException(HttpStatus.UNAUTHORIZED, "SYNC_UNAUTHORIZED",
+                        "Authentication required");
+            }
+            SyncSessionResponseTo response = syncSessionService.startSession(principal.getName(), request);
+            return ResponseEntity.ok(response);
+        } catch (SyncApiException e) {
+            return problemResponse(e);
+        }
+    }
+
+    /** Translates a {@link SyncApiException} to problem JSON (status, code, detail). */
+    private ResponseEntity<ProblemDetail> problemResponse(SyncApiException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(e.getStatus(), e.getDetail());
+        problem.setTitle(e.getStatus().getReasonPhrase());
+        problem.setProperty("code", e.getCode());
+        return ResponseEntity.status(e.getStatus())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
+    }
+
+}
