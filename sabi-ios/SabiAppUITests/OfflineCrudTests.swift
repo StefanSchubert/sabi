@@ -233,6 +233,7 @@ final class OfflineCrudTests: XCTestCase {
     /// US1 ships zero networking code, so SC-001 holds structurally; this makes
     /// the automated run network-free as well when possible.
     private func setAirplaneMode(_ enabled: Bool) {
+        #if os(macOS)
         let script = """
             tell application "Simulator"
                 set item to menu item "Airplane Mode" of menu "I/O" of menu bar 1
@@ -244,6 +245,12 @@ final class OfflineCrudTests: XCTestCase {
         process.arguments = ["-e", script]
         try? process.run()
         process.waitUntilExit()   // non-zero exit is fine (e.g. Simulator not scriptable)
+        #else
+        // UI tests compile for the iOS simulator, where `Process`/osascript is
+        // unavailable. Airplane mode is best-effort only: US1 ships zero
+        // networking code, so SC-001 holds structurally without it.
+        _ = enabled
+        #endif
     }
 
     /// Taps `field` and types `text`, replacing any existing content.

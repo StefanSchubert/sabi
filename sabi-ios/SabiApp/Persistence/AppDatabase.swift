@@ -25,16 +25,59 @@ final class AppDatabase: Sendable {
             fileURL = base.appendingPathComponent("Sabi", isDirectory: true)
                 .appendingPathComponent("sabi.sqlite")
         }
-        try FileManager.default.createDirectory(
+        // Best-effort: on unwritable storage the directory may not be creatable —
+        // that case is handled by the read-only open fallback below.
+        try? FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true)
 
         var config = Configuration()
         config.journalMode = .wal          // crash-safe concurrent read/write (R2)
         config.foreignKeysEnabled = true   // offline FK rules (data-model.md §1.2)
-        dbQueue = try DatabaseQueue(path: fileURL.path, configuration: config)
+        let queue: DatabaseQueue
+        do {
+            let q = try DatabaseQueue(path: fileURL.path, configuration: config)
+            try SabiMigrations.migrate(q)
+            queue = q
+        } catch {
+            // Storage problems (read-only / exhausted): fall back to a read-only open so the
+            // app still boots and shows existing data (AS7). Only writes fail — with the typed
+            // storage error. Any other error surfaces as-is (mapped).
+            guard LocalStoreErrorMapper.map(error) == .storageUnavailable else {
+                throw LocalStoreErrorMapper.map(error)
+            }
+            var readOnlyConfig = Configuration()
+            readOnlyConfig.readonly = true
+            readOnlyConfig.foreignKeysEnabled = true
+            do {
+                let q = try DatabaseQueue(path: fileURL.path, configuration: readOnlyConfig)
+                // SQLite marks the -wal file read-only when a read-only connection opens a
+                // WAL database. Restore write permissions so a later read-write open (after
+                // storage recovers) can rewrite the WAL instead of failing (AS7 recovery).
+                let walPath = fileURL.path + "-wal"
+                if FileManager.default.fileExists(atPath: walPath) {
+                    try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: walPath)
+                }
+                // No-op when the schema is already in place; if the storage problem also
+                // prevents applying migrations, it surfaces as .storageUnavailable.
+                try SabiMigrations.migrate(q)
+                queue = q
+            } catch {
+                throw LocalStoreErrorMapper.map(error)
+            }
+        }
+        dbQueue = queue
+    }
 
-        try SabiMigrations.migrate(dbQueue)
+    /// Closes the database cleanly (WAL is checkpointed, `-wal` removed).
+    /// Required for the simulated-restart tests (T022/T023) and safe shutdown.
+    /// Closing is best-effort: a failure here must not mask the app's state.
+    func close() {
+        try? dbQueue.close()
+    }
+
+    deinit {
+        try? dbQueue.close()
     }
 }
 

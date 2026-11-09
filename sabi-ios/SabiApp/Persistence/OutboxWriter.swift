@@ -111,19 +111,45 @@ struct OutboxWriter: Sendable {
         idempotencyKey: String? = nil,
         _ write: (Database) throws -> Change
     ) throws {
+        try applyMany(op: op, idempotencyKey: idempotencyKey) { database in
+            [try write(database)]
+        }
+    }
+
+    /// Writes a domain change that touches **several entities** (cascade) and
+    /// enqueues one outbox record per entity — still in ONE transaction.
+    ///
+    /// Idempotency keys (FR-029): the first change keeps the base key
+    /// (`idempotencyKey`, or a freshly minted one); every further change gets
+    /// the deterministic key `"<baseKey>/<entityType>/<entityId>"`, so a retry
+    /// of the same logical operation produces the same key set.
+    func applyMany(
+        op: Op,
+        idempotencyKey: String? = nil,
+        _ write: (Database) throws -> [Change]
+    ) throws {
         // Minted once per logical change — the caller reuses this key on retries.
-        let key = idempotencyKey ?? UuidV7.new()
-        try db.dbQueue.write { database in
-            let change = try write(database)
-            let record = OutboxRecord(
-                id: UuidV7.new(),
-                idempotencyKey: key,
-                entityType: change.entityType,
-                entityId: change.entityId,
-                op: op,
-                baseRevision: change.baseRevision,
-                localRevision: change.localRevision)
-            try record.insert(database)
+        let baseKey = idempotencyKey ?? UuidV7.new()
+        // Storage failures (read-only / exhausted disk) surface as the typed
+        // error; the transaction rolls back, no partial state (AS7).
+        try LocalStoreErrorMapper.map {
+            try db.dbQueue.write { database in
+                let changes = try write(database)
+                for (index, change) in changes.enumerated() {
+                    let key = index == 0
+                        ? baseKey
+                        : "\(baseKey)/\(change.entityType)/\(change.entityId)"
+                    let record = OutboxRecord(
+                        id: UuidV7.new(),
+                        idempotencyKey: key,
+                        entityType: change.entityType,
+                        entityId: change.entityId,
+                        op: op,
+                        baseRevision: change.baseRevision,
+                        localRevision: change.localRevision)
+                    try record.insert(database)
+                }
+            }
         }
     }
 
