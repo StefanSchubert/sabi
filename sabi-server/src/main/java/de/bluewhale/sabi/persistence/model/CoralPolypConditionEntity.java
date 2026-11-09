@@ -6,6 +6,7 @@
 package de.bluewhale.sabi.persistence.model;
 
 import jakarta.persistence.*;
+import de.bluewhale.sabi.util.UuidV7;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
@@ -43,6 +44,18 @@ public class CoralPolypConditionEntity {
     @Column(name = "polyp_condition", nullable = false, length = 30)
     @Basic
     private String polypCondition;
+
+    /** Canonical UUIDv7 identity (M0); generated on persist unless supplied by the caller. */
+    @Column(name = "uuid", nullable = false)
+    private String uuid;
+
+    /** JPA lifecycle callback: assign a UUIDv7 on insert when none was provided. */
+    @PrePersist
+    void assignUuidIfAbsent() {
+        if (uuid == null) {
+            uuid = UuidV7.generate();
+        }
+    }
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "coral_stock_id", insertable = false, updatable = false)

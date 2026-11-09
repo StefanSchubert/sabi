@@ -6,6 +6,7 @@
 package de.bluewhale.sabi.persistence.model;
 
 import jakarta.persistence.*;
+import de.bluewhale.sabi.util.UuidV7;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
@@ -50,6 +51,18 @@ public class CoralGrowthHistoryEntity {
     @Column(name = "measurement_value", nullable = false, precision = 8, scale = 1)
     @Basic
     private BigDecimal measurementValue;
+
+    /** Canonical UUIDv7 identity (M0); generated on persist unless supplied by the caller. */
+    @Column(name = "uuid", nullable = false)
+    private String uuid;
+
+    /** JPA lifecycle callback: assign a UUIDv7 on insert when none was provided. */
+    @PrePersist
+    void assignUuidIfAbsent() {
+        if (uuid == null) {
+            uuid = UuidV7.generate();
+        }
+    }
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "coral_stock_id", insertable = false, updatable = false)

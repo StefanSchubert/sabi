@@ -6,6 +6,7 @@
 package de.bluewhale.sabi.persistence.model;
 
 import jakarta.persistence.*;
+import de.bluewhale.sabi.util.UuidV7;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -36,4 +37,16 @@ public class FishSizeHistoryEntity {
 
     @Column(name = "size_cm", nullable = false, precision = 5, scale = 1)
     private BigDecimal sizeCm;
+
+    /** Canonical UUIDv7 identity (M0); generated on persist unless supplied by the caller. */
+    @Column(name = "uuid", nullable = false)
+    private String uuid;
+
+    /** JPA lifecycle callback: assign a UUIDv7 on insert when none was provided. */
+    @PrePersist
+    void assignUuidIfAbsent() {
+        if (uuid == null) {
+            uuid = UuidV7.generate();
+        }
+    }
 }
