@@ -1,2 +1,133 @@
 /* Sabi — base UI strings (English, fallback) */
 "app.title" = "Sabi";
+
+/* Common actions */
+"common.add" = "Add";
+"common.cancel" = "Cancel";
+"common.delete" = "Delete";
+"common.error" = "Error";
+"common.ok" = "OK";
+"common.save" = "Save";
+
+/* Confirmation dialogs */
+"confirm.deleteTitle" = "Delete this entry?";
+"confirm.deleteYes" = "Delete";
+
+/* Boot error screen */
+"boot.error.title" = "Sabi cannot start";
+
+/* Tank list */
+"tanks.title" = "Tanks";
+"tankList.add" = "Add tank";
+
+/* Tank form */
+"tankForm.title.new" = "New tank";
+"tankForm.title.edit" = "Edit tank";
+"tankForm.name" = "Name";
+"tankForm.volume" = "Volume (l)";
+"tankForm.waterType" = "Water type";
+"tankForm.ecosystem" = "Ecosystem";
+
+/* Water types */
+"waterType.saltwater" = "Saltwater";
+"waterType.freshwater" = "Freshwater";
+
+/* Ecosystems */
+"ecosystem.reef" = "Reef";
+"ecosystem.planted" = "Planted";
+"ecosystem.other" = "Other";
+
+/* Tank detail */
+"tankDetail.editTank" = "Edit tank";
+"tankDetail.delete" = "Delete tank";
+"tankDetail.measurements" = "Measurements";
+"tankDetail.fish" = "Fish";
+"tankDetail.coral" = "Coral";
+"tankDetail.invertebrates" = "Invertebrates";
+"tankDetail.events" = "Events";
+"tankDetail.dosing" = "Dosing";
+"tankDetail.maintenance" = "Maintenance";
+"tankDetail.plagues" = "Plagues";
+
+/* Quick actions (add entity) */
+"add.fish" = "Fish";
+"add.coral" = "Coral";
+"add.invertebrate" = "Invertebrate";
+"add.measurement" = "Measurement";
+"add.event" = "Event";
+"add.dosing" = "Dosing";
+"add.maintenance" = "Maintenance";
+"add.plague" = "Plague";
+
+/* Fish form */
+"fishForm.title.new" = "New fish";
+"fishForm.title.edit" = "Edit fish";
+"fishForm.catalogue" = "Species";
+"fishForm.role" = "Role";
+"fishForm.size" = "Size";
+"fishForm.sizeHistory" = "Size history";
+"fishForm.addSize" = "New size";
+
+/* Coral form */
+"coralForm.title.new" = "New coral";
+"coralForm.title.edit" = "Edit coral";
+"coralForm.catalogue" = "Species";
+"coralForm.growthState" = "Growth state";
+"coralForm.polypCondition" = "Polyp condition";
+"coralForm.growthHistory" = "Growth history";
+"coralForm.addGrowth" = "New growth";
+"coralForm.polypHistory" = "Polyp history";
+"coralForm.addPolyp" = "New polyp condition";
+
+/* Invertebrate form */
+"invertebrateForm.title.new" = "New invertebrate";
+"invertebrateForm.title.edit" = "Edit invertebrate";
+"invertebrateForm.catalogue" = "Species";
+"invertebrateForm.role" = "Role";
+"invertebrateForm.sensitivities" = "Water sensitivity";
+"invertebrateForm.sensitivityParameter" = "Parameter";
+"invertebrateForm.sensitivityMin" = "Min.";
+"invertebrateForm.sensitivityMax" = "Max.";
+
+/* Measurement form */
+"measurementForm.title.new" = "New measurement";
+"measurementForm.title.edit" = "Edit measurement";
+"measurementForm.parameter" = "Parameter";
+"measurementForm.value" = "Value";
+"measurementForm.unit" = "Unit";
+
+/* Event form */
+"eventForm.title.new" = "New event";
+"eventForm.title.edit" = "Edit event";
+"eventForm.type" = "Type";
+"eventForm.description" = "Description";
+
+/* Dosing form */
+"dosingForm.title.new" = "New dosing";
+"dosingForm.title.edit" = "Edit dosing";
+"dosingForm.product" = "Product";
+"dosingForm.amount" = "Amount";
+
+/* Maintenance form */
+"maintenanceForm.title.new" = "New maintenance";
+"maintenanceForm.title.edit" = "Edit maintenance";
+"maintenanceForm.type" = "Type";
+"maintenanceForm.note" = "Note";
+
+/* Maintenance types */
+"maintenanceType.waterChange" = "Water change";
+"maintenanceType.filterMaintenance" = "Filter maintenance";
+"maintenanceType.equipmentCheck" = "Equipment check";
+
+/* Plague form */
+"plagueForm.title.new" = "New plague";
+"plagueForm.title.edit" = "Edit plague";
+"plagueForm.type" = "Type";
+"plagueForm.status" = "Status";
+"plagueForm.treatments" = "Treatments";
+"plagueForm.addTreatment" = "New treatment";
+
+/* Plague statuses */
+"plagueStatus.observed" = "Observed";
+"plagueStatus.treated" = "Treated";
+"plagueStatus.resolved" = "Resolved";

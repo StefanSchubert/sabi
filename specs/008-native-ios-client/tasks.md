@@ -75,25 +75,25 @@
 
 ### Tests for User Story 1 (written FIRST, must FAIL before implementation) ⚠️
 
-- [ ] T021 [P] [US1] Write UI test in `sabi-ios/SabiAppUITests/OfflineCrudTests.swift`: airplane mode, full CRUD for tanks/fish/coral/invertebrate/measurements/events/dosing/maintenance/plagues, edit + delete, app restart — assert US1 acceptance scenarios 1–7 (no network attempt, data intact after restart)
-- [ ] T022 [P] [US1] Write unit tests in `sabi-ios/SabiAppTests/OutboxDurabilityTests.swift`: outbox record committed atomically with domain write; pending changes survive simulated termination/reboot; failed write leaves no partial state (FR-003/FR-004)
-- [ ] T023 [P] [US1] Write unit tests in `sabi-ios/SabiAppTests/StorageLimitTests.swift`: storage exhaustion → clear user-facing error, existing data intact (FR-008)
+- [X] T021 [P] [US1] Write UI test in `sabi-ios/SabiAppUITests/OfflineCrudTests.swift`: airplane mode, full CRUD for tanks/fish/coral/invertebrate/measurements/events/dosing/maintenance/plagues, edit + delete, app restart — assert US1 acceptance scenarios 1–7 (no network attempt, data intact after restart)
+- [X] T022 [P] [US1] Write unit tests in `sabi-ios/SabiAppTests/OutboxDurabilityTests.swift`: outbox record committed atomically with domain write; pending changes survive simulated termination/reboot; failed write leaves no partial state (FR-003/FR-004)
+- [X] T023 [P] [US1] Write unit tests in `sabi-ios/SabiAppTests/StorageLimitTests.swift`: storage exhaustion → clear user-facing error, existing data intact (FR-008)
 
 ### Implementation for User Story 1
 
-- [ ] T024 [P] [US1] Implement Tank feature in `sabi-ios/SabiApp/Features/Tanks/`: list, detail, create, edit, delete — name, volume, type/ecosystem (FR-001)
-- [ ] T025 [P] [US1] Implement Fish feature in `sabi-ios/SabiApp/Features/Livestock/Fish/`: stock record, size history, role, departure record (FR-001)
-- [ ] T026 [P] [US1] Implement Coral feature in `sabi-ios/SabiApp/Features/Livestock/Coral/`: stock record, growth history, polyp condition, departure record (FR-001)
-- [ ] T027 [P] [US1] Implement Invertebrate feature in `sabi-ios/SabiApp/Features/Livestock/Invertebrate/`: stock record, water sensitivity (FR-001)
-- [ ] T028 [P] [US1] Implement Measurement feature in `sabi-ios/SabiApp/Features/Measurements/`: parameter, value, unit, timestamp; chronological listing (FR-001)
-- [ ] T029 [P] [US1] Implement Event feature in `sabi-ios/SabiApp/Features/Events/`: dated observations per tank (FR-001)
-- [ ] T030 [P] [US1] Implement Dosing & Maintenance feature in `sabi-ios/SabiApp/Features/DosingMaintenance/`: dosing entries (manual/automatic, interval), water change, activated-carbon settings (FR-001)
-- [ ] T031 [P] [US1] Implement Plague feature in `sabi-ios/SabiApp/Features/Plagues/`: plague records with status + treatments (FR-001)
-- [ ] T032 [US1] Seed local reference data (units, parameters, catalogue snapshot) in `sabi-ios/SabiApp/Features/Reference/` so offline CRUD works against parameter definitions (FR-009; server refresh arrives with US2/T048)
-- [ ] T033 [US1] Add minimal pending-change indicator (outbox count) in `sabi-ios/SabiApp/Features/Tanks/` — pending count increases on every local change (US1 AS4; full status surface is US5)
-- [ ] T034 [P] [US1] Add all US1 UI strings to `sabi-ios/SabiApp/Resources/Localizable.strings` in de/en/es/fr/it (constitution IV; missing translations are a release blocker)
-- [ ] T035 [US1] Accessibility pass on all US1 screens: WCAG 2.1 Level AA (contrast, dynamic type, VoiceOver labels) per constitution IV
-- [ ] T036 [US1] Write UI test in `sabi-ios/SabiAppUITests/FirstRunTests.swift`: fresh install → first recorded measurement in under 5 minutes without an account (SC-002)
+- [X] T024 [P] [US1] Implement Tank feature in `sabi-ios/SabiApp/Features/Tanks/`: list, detail, create, edit, delete — name, volume, type/ecosystem (FR-001)
+- [X] T025 [P] [US1] Implement Fish feature in `sabi-ios/SabiApp/Features/Livestock/Fish/`: stock record, size history, role, departure record (FR-001)
+- [X] T026 [P] [US1] Implement Coral feature in `sabi-ios/SabiApp/Features/Livestock/Coral/`: stock record, growth history, polyp condition, departure record (FR-001)
+- [X] T027 [P] [US1] Implement Invertebrate feature in `sabi-ios/SabiApp/Features/Livestock/Invertebrate/`: stock record, water sensitivity (FR-001)
+- [X] T028 [P] [US1] Implement Measurement feature in `sabi-ios/SabiApp/Features/Measurements/`: parameter, value, unit, timestamp; chronological listing (FR-001)
+- [X] T029 [P] [US1] Implement Event feature in `sabi-ios/SabiApp/Features/Events/`: dated observations per tank (FR-001)
+- [X] T030 [P] [US1] Implement Dosing & Maintenance feature in `sabi-ios/SabiApp/Features/DosingMaintenance/`: dosing entries (manual/automatic, interval), water change, activated-carbon settings (FR-001)
+- [X] T031 [P] [US1] Implement Plague feature in `sabi-ios/SabiApp/Features/Plagues/`: plague records with status + treatments (FR-001)
+- [X] T032 [US1] Seed local reference data (units, parameters, catalogue snapshot) in `sabi-ios/SabiApp/Features/Reference/` so offline CRUD works against parameter definitions (FR-009; server refresh arrives with US2/T048)
+- [X] T033 [US1] Add minimal pending-change indicator (outbox count) in `sabi-ios/SabiApp/Features/Tanks/` — pending count increases on every local change (US1 AS4; full status surface is US5)
+- [X] T034 [P] [US1] Add all US1 UI strings to `sabi-ios/SabiApp/Resources/Localizable.strings` in de/en/es/fr/it (constitution IV; missing translations are a release blocker)
+- [X] T035 [US1] Accessibility pass on all US1 screens: WCAG 2.1 Level AA (contrast, dynamic type, VoiceOver labels) per constitution IV
+- [X] T036 [US1] Write UI test in `sabi-ios/SabiAppUITests/FirstRunTests.swift`: fresh install → first recorded measurement in under 5 minutes without an account (SC-002)
 
 **Checkpoint**: US1 fully functional offline — the viable MVP (spec: "This story alone delivers a viable MVP"). Validate via quickstart.md Scenario 1.
 

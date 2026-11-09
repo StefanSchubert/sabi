@@ -1,2 +1,133 @@
 /* Sabi — strings base (Español) */
 "app.title" = "Sabi";
+
+/* Acciones comunes */
+"common.add" = "Añadir";
+"common.cancel" = "Cancelar";
+"common.delete" = "Eliminar";
+"common.error" = "Error";
+"common.ok" = "OK";
+"common.save" = "Guardar";
+
+/* Diálogos de confirmación */
+"confirm.deleteTitle" = "¿Eliminar esta entrada?";
+"confirm.deleteYes" = "Eliminar";
+
+/* Pantalla de error de inicio */
+"boot.error.title" = "Sabi no puede iniciar";
+
+/* Lista de acuarios */
+"tanks.title" = "Acuarios";
+"tankList.add" = "Añadir acuario";
+
+/* Formulario de acuario */
+"tankForm.title.new" = "Acuario nuevo";
+"tankForm.title.edit" = "Editar acuario";
+"tankForm.name" = "Nombre";
+"tankForm.volume" = "Volumen (l)";
+"tankForm.waterType" = "Tipo de agua";
+"tankForm.ecosystem" = "Ecosistema";
+
+/* Tipos de agua */
+"waterType.saltwater" = "Agua salada";
+"waterType.freshwater" = "Agua dulce";
+
+/* Ecosistemas */
+"ecosystem.reef" = "Arrecife";
+"ecosystem.planted" = "Plantado";
+"ecosystem.other" = "Otro";
+
+/* Detalle del acuario */
+"tankDetail.editTank" = "Editar acuario";
+"tankDetail.delete" = "Eliminar acuario";
+"tankDetail.measurements" = "Mediciones";
+"tankDetail.fish" = "Peces";
+"tankDetail.coral" = "Corales";
+"tankDetail.invertebrates" = "Invertebrados";
+"tankDetail.events" = "Eventos";
+"tankDetail.dosing" = "Dosificaciones";
+"tankDetail.maintenance" = "Mantenimientos";
+"tankDetail.plagues" = "Enfermedades";
+
+/* Acciones rápidas (crear entrada) */
+"add.fish" = "Pez";
+"add.coral" = "Coral";
+"add.invertebrate" = "Invertebrado";
+"add.measurement" = "Medición";
+"add.event" = "Evento";
+"add.dosing" = "Dosificación";
+"add.maintenance" = "Mantenimiento";
+"add.plague" = "Enfermedad";
+
+/* Formulario de pez */
+"fishForm.title.new" = "Pez nuevo";
+"fishForm.title.edit" = "Editar pez";
+"fishForm.catalogue" = "Especie";
+"fishForm.role" = "Rol";
+"fishForm.size" = "Tamaño";
+"fishForm.sizeHistory" = "Historial de tamaño";
+"fishForm.addSize" = "Nuevo tamaño";
+
+/* Formulario de coral */
+"coralForm.title.new" = "Coral nuevo";
+"coralForm.title.edit" = "Editar coral";
+"coralForm.catalogue" = "Especie";
+"coralForm.growthState" = "Estado de crecimiento";
+"coralForm.polypCondition" = "Estado de pólipos";
+"coralForm.growthHistory" = "Historial de crecimiento";
+"coralForm.addGrowth" = "Nuevo crecimiento";
+"coralForm.polypHistory" = "Historial de pólipos";
+"coralForm.addPolyp" = "Nuevo estado de pólipos";
+
+/* Formulario de invertebrado */
+"invertebrateForm.title.new" = "Invertebrado nuevo";
+"invertebrateForm.title.edit" = "Editar invertebrado";
+"invertebrateForm.catalogue" = "Especie";
+"invertebrateForm.role" = "Rol";
+"invertebrateForm.sensitivities" = "Sensibilidad al agua";
+"invertebrateForm.sensitivityParameter" = "Parámetro";
+"invertebrateForm.sensitivityMin" = "Mín.";
+"invertebrateForm.sensitivityMax" = "Máx.";
+
+/* Formulario de medición */
+"measurementForm.title.new" = "Medición nueva";
+"measurementForm.title.edit" = "Editar medición";
+"measurementForm.parameter" = "Parámetro";
+"measurementForm.value" = "Valor";
+"measurementForm.unit" = "Unidad";
+
+/* Formulario de evento */
+"eventForm.title.new" = "Evento nuevo";
+"eventForm.title.edit" = "Editar evento";
+"eventForm.type" = "Tipo";
+"eventForm.description" = "Descripción";
+
+/* Formulario de dosificación */
+"dosingForm.title.new" = "Dosificación nueva";
+"dosingForm.title.edit" = "Editar dosificación";
+"dosingForm.product" = "Producto";
+"dosingForm.amount" = "Cantidad";
+
+/* Formulario de mantenimiento */
+"maintenanceForm.title.new" = "Mantenimiento nuevo";
+"maintenanceForm.title.edit" = "Editar mantenimiento";
+"maintenanceForm.type" = "Tipo";
+"maintenanceForm.note" = "Nota";
+
+/* Tipos de mantenimiento */
+"maintenanceType.waterChange" = "Cambio de agua";
+"maintenanceType.filterMaintenance" = "Mantenimiento del filtro";
+"maintenanceType.equipmentCheck" = "Revisión de equipo";
+
+/* Formulario de enfermedad */
+"plagueForm.title.new" = "Enfermedad nueva";
+"plagueForm.title.edit" = "Editar enfermedad";
+"plagueForm.type" = "Tipo";
+"plagueForm.status" = "Estado";
+"plagueForm.treatments" = "Tratamientos";
+"plagueForm.addTreatment" = "Nuevo tratamiento";
+
+/* Estados de enfermedad */
+"plagueStatus.observed" = "Observado";
+"plagueStatus.treated" = "Tratado";
+"plagueStatus.resolved" = "Resuelto";

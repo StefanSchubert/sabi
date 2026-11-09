@@ -21,9 +21,16 @@ final class OfflineCrudTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        // Deterministic locale for label assertions.
-        app.launchArguments = ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
+        // Deterministic locale for label assertions + fresh state: the
+        // offline-first store must start empty, otherwise leftover data from
+        // other test classes breaks the exact pending-count assertions (and
+        // the empty-state toolbar layout). `-ResetLocalStore` wipes the store
+        // before this first launch (AppEnvironment); it is removed right
+        // after, so the in-test restart (AS5) still sees the persisted data.
+        app.launchArguments = ["-AppleLocale", "en_US", "-AppleLanguages", "(en)", "-ResetLocalStore"]
+        app.terminate()
         app.launch()
+        app.launchArguments = ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "app did not launch")
         setAirplaneMode(true)   // best-effort; US1 has no network code anyway
     }
@@ -156,14 +163,14 @@ final class OfflineCrudTests: XCTestCase {
         // Delete the event (edit sheet → delete → confirm).
         app.staticTexts["observation"].tap()
         app.buttons["eventForm.delete"].tap()
-        app.buttons["confirm.deleteYes"].tap()
+        tapConfirmDelete()
         XCTAssertTrue(eventuallyGone(app.staticTexts["observation"]),
                       "deleted event must disappear from the list")
 
         // Delete the fish (cascades to its size history).
         app.staticTexts["Clownfish"].tap()
         app.buttons["fishForm.delete"].tap()
-        app.buttons["confirm.deleteYes"].tap()
+        tapConfirmDelete()
         XCTAssertTrue(eventuallyGone(app.staticTexts["Clownfish"]))
 
         // 1 tank create + (1 fish + 1 size) + (1 coral + 1 growth + 1 polyp)
@@ -201,9 +208,24 @@ final class OfflineCrudTests: XCTestCase {
     // MARK: - Helpers
 
     /// The pending-change badge label (T033), or nil when hidden (count 0).
+    /// The toolbar exposes the badge as a Button on this iOS version (not a
+    /// StaticText), so both element types are checked.
     private func pendingBadgeLabel() -> String? {
-        let badge = app.staticTexts["sync.pendingBadge"]
-        return badge.waitForExistence(timeout: 5) ? badge.label : nil
+        let asText = app.staticTexts["sync.pendingBadge"]
+        if asText.waitForExistence(timeout: 2) { return asText.label }
+        let asButton = app.buttons["sync.pendingBadge"]
+        if asButton.waitForExistence(timeout: 2) { return asButton.label }
+        return nil
+    }
+
+    /// Taps the confirmation-dialog "Delete" button. On this iOS version the
+    /// system `confirmationDialog` exposes the destructive button twice in the
+    /// accessibility tree (a nested Button inside a Button with the same
+    /// identifier), so the query is disambiguated with `firstMatch`. The
+    /// visible button is single and tappable — this is an AX snapshot quirk,
+    /// not a layout bug (verified via screenshot + hierarchy export).
+    private func tapConfirmDelete() {
+        app.buttons["confirm.deleteYes"].firstMatch.tap()
     }
 
     /// Taps a menu-style picker, then selects the option with `label`.

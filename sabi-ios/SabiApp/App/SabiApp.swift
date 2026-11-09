@@ -7,20 +7,84 @@ import SwiftUI
 /// the UI (FR-006).
 @main
 struct SabiApp: App {
+    @State private var env = AppEnvironment()
+
     var body: some Scene {
         WindowGroup {
             RootView()
+                .environment(env)
         }
     }
 }
 
-/// Minimal root until the feature modules (US1) replace it.
+/// Boots the local store exactly once and exposes it to the view tree.
+///
+/// `db` is nil when the database could not be opened at all — the root then
+/// shows a clear error screen instead of a broken UI (AS7: storage exhaustion
+/// still boots, because `AppDatabase` falls back to a read-only open).
+@MainActor @Observable
+final class AppEnvironment {
+
+    /// The local store, or nil when boot failed (see `bootError`).
+    private(set) var db: AppDatabase?
+    /// The typed boot failure, when `db` is nil.
+    private(set) var bootError: LocalStoreError?
+
+    init() {
+        #if DEBUG
+        Self.resetLocalStoreIfRequested()
+        #endif
+        do {
+            let database = try AppDatabase()
+            // Best-effort: seeding must not block a read-only boot (AS7).
+            try? ReferenceSeeder.seed(database)
+            db = database
+        } catch {
+            bootError = LocalStoreErrorMapper.map(error)
+        }
+    }
+
+    /// Closes the database cleanly (WAL checkpointed, `-wal` removed).
+    func shutdown() {
+        db?.close()
+    }
+
+    /// Test-only hook: when the app is launched with `-ResetLocalStore`, wipe
+    /// the local store (including WAL side files) before it is opened. UI tests
+    /// use this to guarantee a deterministic, empty starting state per test
+    /// class — XCUI has no public API to uninstall the app under test.
+    /// Only compiled into debug builds; never active in release.
+    static func resetLocalStoreIfRequested() {
+        guard CommandLine.arguments.contains("-ResetLocalStore") else { return }
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.removeItem(at: base.appendingPathComponent("Sabi", isDirectory: true))
+    }
+}
+
+/// Root of the view tree: error screen on boot failure, otherwise the tank list.
 struct RootView: View {
+    @Environment(AppEnvironment.self) private var env
+
     var body: some View {
-        NavigationStack {
-            Text("Sabi")
-                .font(.largeTitle)
-                .navigationTitle(String(localized: "app.title"))
+        if let db = env.db {
+            NavigationStack {
+                TankListView()
+            }
+        } else {
+            BootErrorView(error: env.bootError ?? .unknown("Unknown error"))
+        }
+    }
+}
+
+/// Clear, actionable error screen for a failed boot (AS7 / FR-008).
+struct BootErrorView: View {
+    let error: LocalStoreError
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(String(localized: "boot.error.title"), systemImage: "exclamationmark.triangle")
+        } description: {
+            Text(error.message)
         }
     }
 }

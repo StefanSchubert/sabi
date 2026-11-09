@@ -13,7 +13,12 @@ final class FirstRunTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
+        // Fresh state: SC-002 is a first-run scenario and the assertions must
+        // not be satisfied by leftover data from other test classes.
+        // `-ResetLocalStore` wipes the store before the first launch
+        // (AppEnvironment); it is removed right after that launch.
+        app.launchArguments = ["-AppleLocale", "en_US", "-AppleLanguages", "(en)", "-ResetLocalStore"]
+        app.terminate()
     }
 
     override func tearDownWithError() throws {
@@ -25,6 +30,7 @@ final class FirstRunTests: XCTestCase {
         let start = Date()
 
         app.launch()
+        app.launchArguments = ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "app did not launch")
 
         // Create a tank (required parent of a measurement).

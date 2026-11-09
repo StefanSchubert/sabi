@@ -1,0 +1,76 @@
+import SwiftUI
+
+/// The pending-change badge (T033, US1 AS4): the number of outbox records
+/// awaiting a sync round. Shown on the list AND detail screens; hidden at 0.
+///
+/// The label is EXACTLY the count string (e.g. "19") — no custom
+/// accessibilityLabel, so VoiceOver and UI tests read the raw number.
+///
+/// Background is the theme primary #0369a1 (UI style guide), NOT Color.teal:
+/// white on #0369a1 is 5.7:1 (WCAG AA for normal text); white on Color.teal
+/// is only ~2.4:1 (T035 accessibility pass).
+struct SyncPendingBadge: View {
+    let count: Int
+
+    var body: some View {
+        if count > 0 {
+            Text("\(count)")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(Color(red: 3/255, green: 105/255, blue: 161/255)))
+                .accessibilityIdentifier("sync.pendingBadge")
+        }
+    }
+}
+
+/// Tank list (US1 AS1/AS4): all local tanks, create entry point, pending badge.
+struct TankListView: View {
+
+    @Environment(AppEnvironment.self) private var env
+
+    @State private var tanks: [Tank] = []
+    @State private var pendingCount: Int = 0
+    @State private var showingCreateForm = false
+
+    var body: some View {
+        List {
+            ForEach(tanks) { tank in
+                NavigationLink(value: tank.id) {
+                    Text(tank.name)
+                }
+                .accessibilityIdentifier("tankList.row.\(tank.id)")
+            }
+        }
+        .navigationDestination(for: String.self) { tankId in
+            TankDetailView(tankId: tankId)
+        }
+        .navigationTitle(String(localized: "tanks.title"))
+        .toolbar {
+            // ToolbarItemGroup, NOT a single ToolbarItem with an HStack: on iOS 26+
+            // an HStack inside one ToolbarItem collapses its children into a single
+            // overlapping slot (badge and button cover each other, one of them
+            // disappears from the accessibility tree).
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                SyncPendingBadge(count: pendingCount)
+                Button {
+                    showingCreateForm = true
+                } label: {
+                    Label(String(localized: "tankList.add"), systemImage: "plus")
+                }
+                .accessibilityIdentifier("tankList.add")
+            }
+        }
+        .sheet(isPresented: $showingCreateForm) {
+            TankFormView(tank: nil, onSaved: reload)
+        }
+        .onAppear(perform: reload)
+    }
+
+    private func reload() {
+        guard let db = env.db else { return }
+        tanks = (try? TankRepository(db: db).fetchAll()) ?? []
+        pendingCount = (try? OutboxWriter(db: db).pendingCount()) ?? 0
+    }
+}
