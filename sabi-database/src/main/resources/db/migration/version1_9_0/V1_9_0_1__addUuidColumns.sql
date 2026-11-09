@@ -15,10 +15,14 @@
 -- in the unversioned controllers maps numeric <-> UUID so the webclient's
 -- legacy routes keep working byte-for-byte (SC-006).
 --
--- All 45 tables of the current schema are covered (enumerated from the
--- Flyway history on 2026-11-09). The column stays NULL until the backfill
--- runs, so this migration is safe to apply while the application keeps
--- writing rows. NULLs do not collide in the unique index (MariaDB semantics).
+-- All 43 entity-backed domain tables of the current schema are covered
+-- (enumerated from the Flyway history on 2026-11-09). Two join tables are
+-- deliberately excluded: fish_role_assignment and invertebrate_stock_ecological_roles.
+-- They have no JPA entity (managed via @JoinTable), so the application could not
+-- populate a NOT NULL uuid column on their inserts; in the sync protocol their rows
+-- are addressed via the parent entity's UUID + child key and need no identity of
+-- their own (data-model.md: "~45 domain entities").
+-- The column stays NULL until the backfill runs, so this migration is safe to apply
 
 ALTER TABLE `aquarium`
     ADD COLUMN `uuid` CHAR(36) NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2',
@@ -88,10 +92,6 @@ ALTER TABLE `fish_role`
     ADD COLUMN `uuid` CHAR(36) NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2',
     ADD UNIQUE KEY `uq_fish_role_uuid` (`uuid`);
 
-ALTER TABLE `fish_role_assignment`
-    ADD COLUMN `uuid` CHAR(36) NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2',
-    ADD UNIQUE KEY `uq_fish_role_assignment_uuid` (`uuid`);
-
 ALTER TABLE `fish_size_history`
     ADD COLUMN `uuid` CHAR(36) NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2',
     ADD UNIQUE KEY `uq_fish_size_history_uuid` (`uuid`);
@@ -111,10 +111,6 @@ ALTER TABLE `invertebrate_photo`
 ALTER TABLE `invertebrate_stock`
     ADD COLUMN `uuid` CHAR(36) NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2',
     ADD UNIQUE KEY `uq_invertebrate_stock_uuid` (`uuid`);
-
-ALTER TABLE `invertebrate_stock_ecological_roles`
-    ADD COLUMN `uuid` CHAR(36) NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2',
-    ADD UNIQUE KEY `uq_invertebrate_stock_ecological_roles_uuid` (`uuid`);
 
 ALTER TABLE `invertebrate_water_sensitivity`
     ADD COLUMN `uuid` CHAR(36) NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2',

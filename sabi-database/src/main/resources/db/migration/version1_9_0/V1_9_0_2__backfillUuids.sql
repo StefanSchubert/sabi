@@ -181,21 +181,6 @@ SET `uuid` = LOWER(CONCAT(
         SUBSTRING(SHA2(CONCAT('fish_role:', `id`), 256), 7, 12)))
 WHERE `uuid` IS NULL;
 
--- fish_role_assignment: composite PK (fish_id, role_id) -> ROW_NUMBER() over PK order
-UPDATE `fish_role_assignment` t
-    JOIN (
-        SELECT `fish_id`, `role_id`,
-               LOWER(CONCAT(
-        SUBSTRING(LPAD(HEX(1767225600000 + (ROW_NUMBER() OVER (ORDER BY `fish_id`, `role_id`))), 12, '0'), 1, 8), '-',
-        SUBSTRING(LPAD(HEX(1767225600000 + (ROW_NUMBER() OVER (ORDER BY `fish_id`, `role_id`))), 12, '0'), 9, 4), '-',
-        '7', SUBSTRING(SHA2(CONCAT('fish_role_assignment:', `fish_id`, ':', `role_id`), 256), 1, 3), '-',
-        '8', SUBSTRING(SHA2(CONCAT('fish_role_assignment:', `fish_id`, ':', `role_id`), 256), 4, 3), '-',
-        SUBSTRING(SHA2(CONCAT('fish_role_assignment:', `fish_id`, ':', `role_id`), 256), 7, 12))) AS new_uuid
-        FROM `fish_role_assignment`
-    ) g ON t.`fish_id` = g.`fish_id` AND t.`role_id` = g.`role_id`
-SET t.`uuid` = g.new_uuid
-WHERE t.`uuid` IS NULL;
-
 UPDATE `fish_size_history`
 SET `uuid` = LOWER(CONCAT(
         SUBSTRING(LPAD(HEX(1767225600000 + (`id`)), 12, '0'), 1, 8), '-',
@@ -240,21 +225,6 @@ SET `uuid` = LOWER(CONCAT(
         '8', SUBSTRING(SHA2(CONCAT('invertebrate_stock:', `id`), 256), 4, 3), '-',
         SUBSTRING(SHA2(CONCAT('invertebrate_stock:', `id`), 256), 7, 12)))
 WHERE `uuid` IS NULL;
-
--- invertebrate_stock_ecological_roles: composite PK (invertebrate_stock_id, ecological_role) -> ROW_NUMBER() over PK order
-UPDATE `invertebrate_stock_ecological_roles` t
-    JOIN (
-        SELECT `invertebrate_stock_id`, `ecological_role`,
-               LOWER(CONCAT(
-        SUBSTRING(LPAD(HEX(1767225600000 + (ROW_NUMBER() OVER (ORDER BY `invertebrate_stock_id`, `ecological_role`))), 12, '0'), 1, 8), '-',
-        SUBSTRING(LPAD(HEX(1767225600000 + (ROW_NUMBER() OVER (ORDER BY `invertebrate_stock_id`, `ecological_role`))), 12, '0'), 9, 4), '-',
-        '7', SUBSTRING(SHA2(CONCAT('invertebrate_stock_ecological_roles:', `invertebrate_stock_id`, ':', `ecological_role`), 256), 1, 3), '-',
-        '8', SUBSTRING(SHA2(CONCAT('invertebrate_stock_ecological_roles:', `invertebrate_stock_id`, ':', `ecological_role`), 256), 4, 3), '-',
-        SUBSTRING(SHA2(CONCAT('invertebrate_stock_ecological_roles:', `invertebrate_stock_id`, ':', `ecological_role`), 256), 7, 12))) AS new_uuid
-        FROM `invertebrate_stock_ecological_roles`
-    ) g ON t.`invertebrate_stock_id` = g.`invertebrate_stock_id` AND t.`ecological_role` = g.`ecological_role`
-SET t.`uuid` = g.new_uuid
-WHERE t.`uuid` IS NULL;
 
 UPDATE `invertebrate_water_sensitivity`
 SET `uuid` = LOWER(CONCAT(
@@ -482,8 +452,6 @@ ALTER TABLE `fish_photo` MODIFY COLUMN `uuid` CHAR(36) NOT NULL COMMENT 'Canonic
 
 ALTER TABLE `fish_role` MODIFY COLUMN `uuid` CHAR(36) NOT NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2';
 
-ALTER TABLE `fish_role_assignment` MODIFY COLUMN `uuid` CHAR(36) NOT NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2';
-
 ALTER TABLE `fish_size_history` MODIFY COLUMN `uuid` CHAR(36) NOT NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2';
 
 ALTER TABLE `invertebrate_catalogue` MODIFY COLUMN `uuid` CHAR(36) NOT NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2';
@@ -493,8 +461,6 @@ ALTER TABLE `invertebrate_catalogue_i18n` MODIFY COLUMN `uuid` CHAR(36) NOT NULL
 ALTER TABLE `invertebrate_photo` MODIFY COLUMN `uuid` CHAR(36) NOT NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2';
 
 ALTER TABLE `invertebrate_stock` MODIFY COLUMN `uuid` CHAR(36) NOT NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2';
-
-ALTER TABLE `invertebrate_stock_ecological_roles` MODIFY COLUMN `uuid` CHAR(36) NOT NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2';
 
 ALTER TABLE `invertebrate_water_sensitivity` MODIFY COLUMN `uuid` CHAR(36) NOT NULL COMMENT 'Canonical UUIDv7 identity (M0); backfilled by V1_9_0_2';
 
