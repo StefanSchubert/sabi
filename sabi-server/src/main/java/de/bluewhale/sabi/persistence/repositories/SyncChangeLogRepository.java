@@ -35,4 +35,17 @@ public interface SyncChangeLogRepository extends JpaRepository<SyncChangeLogEnti
      */
     long countByUserIdAndEntityTypeAndIdGreaterThan(Long userId, String entityType, Long id);
 
+    /**
+     * Server-wide pending backlog per category: change-log rows beyond the MIN
+     * ack_cursor across all devices of the owning user (0 when the category was never
+     * acked). Feeds the {@code sabi_sync_pending_backlog} gauge (T018, FR-057).
+     *
+     * @return rows of {@code [entityType (String), pendingCount (Long)]}
+     */
+    @Query("SELECT e.entityType, COUNT(e.id) FROM SyncChangeLogEntity e " +
+           "WHERE e.id > COALESCE((SELECT MIN(c.ackCursor) FROM SyncDeviceCheckpointEntity c " +
+           "WHERE c.userId = e.userId AND c.category = e.entityType), 0) " +
+           "GROUP BY e.entityType")
+    List<Object[]> findTotalPendingPerEntityType();
+
 }

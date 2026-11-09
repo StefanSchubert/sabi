@@ -17,6 +17,10 @@ import de.bluewhale.sabi.persistence.repositories.SyncDeviceCheckpointRepository
 import de.bluewhale.sabi.persistence.repositories.SyncDeviceLinkRepository;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
 import de.bluewhale.sabi.util.TestContainerVersions;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -73,6 +77,9 @@ public class SyncSessionServiceTest implements TestContainerVersions {
 
     @Autowired
     SyncDeviceCheckpointRepository checkpointRepository;
+
+    @Autowired
+    MeterRegistry meterRegistry;
 
     @AfterAll
     static void cleanup() {
@@ -245,6 +252,33 @@ public class SyncSessionServiceTest implements TestContainerVersions {
                 .orElseThrow();
         assertThat(link.getProtocolVersion()).isEqualTo("1.0");
         assertThat(link.getLastSeenAt()).isNotNull();
+    }
+
+    @Test
+    void sessionMetricsAreRecorded() {
+        UserEntity user = createTestUser("sync-metrics@example.com");
+        change(user, "tank", "create", 1);
+        change(user, "tank", "update", 2);
+
+        syncSessionService.startSession(user.getEmail(), sessionRequest("device-metrics", "1.0"));
+
+        // Duration timer with outcome=success (count >= 1: other tests share the registry).
+        Timer timer = meterRegistry.get("sabi_sync_session_duration")
+                .tag("outcome", "success").timer();
+        assertThat(timer.count()).isGreaterThanOrEqualTo(1);
+
+        // Backlog gauge per category: both tank changes are un-acked.
+        Gauge backlog = meterRegistry.get("sabi_sync_pending_backlog")
+                .tag("category", "tank").gauge();
+        assertThat(backlog.value()).isEqualTo(2.0);
+
+        // Failure path: 426 increments the failure counter with the problem code.
+        assertThatThrownBy(() -> syncSessionService.startSession(
+                user.getEmail(), sessionRequest("device-metrics", "2.0")))
+                .isInstanceOf(SyncApiException.class);
+        Counter failures = meterRegistry.get("sabi_sync_session_failures")
+                .tag("code", "SYNC_VERSION_MISMATCH").counter();
+        assertThat(failures.count()).isGreaterThanOrEqualTo(1);
     }
 
 }

@@ -15,6 +15,7 @@ import de.bluewhale.sabi.persistence.repositories.SyncChangeLogRepository;
 import de.bluewhale.sabi.persistence.repositories.SyncDeviceCheckpointRepository;
 import de.bluewhale.sabi.persistence.repositories.SyncDeviceLinkRepository;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
+import io.micrometer.core.instrument.Timer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -54,14 +55,18 @@ public class SyncSessionService {
 
     private final SyncDeviceCheckpointRepository checkpointRepository;
 
+    private final SyncMetrics syncMetrics;
+
     public SyncSessionService(UserRepository userRepository,
                               SyncChangeLogRepository changeLogRepository,
                               SyncDeviceLinkRepository deviceLinkRepository,
-                              SyncDeviceCheckpointRepository checkpointRepository) {
+                              SyncDeviceCheckpointRepository checkpointRepository,
+                              SyncMetrics syncMetrics) {
         this.userRepository = userRepository;
         this.changeLogRepository = changeLogRepository;
         this.deviceLinkRepository = deviceLinkRepository;
         this.checkpointRepository = checkpointRepository;
+        this.syncMetrics = syncMetrics;
     }
 
     /**
@@ -72,6 +77,10 @@ public class SyncSessionService {
      * <p>The device link is upserted on every session (last negotiated version + last-seen).
      * Categories without any change are omitted from the response.
      *
+     * <p>Metrics (T018, FR-057): duration timer {@code sabi_sync_session_duration}
+     * (outcome tag), failure counter {@code sabi_sync_session_failures} (code tag) and
+     * the per-category backlog gauge refresh.
+     *
      * @param userEmail the JWT principal (email) — never a value from the request body
      * @param request   device id + client-supported protocol versions
      * @throws SyncApiException 403 when the user cannot be resolved, 426
@@ -79,6 +88,20 @@ public class SyncSessionService {
      */
     @Transactional
     public SyncSessionResponseTo startSession(String userEmail, SyncSessionRequestTo request) {
+        Timer.Sample sample = syncMetrics.startSample();
+        String outcome = "success";
+        try {
+            return doStartSession(userEmail, request);
+        } catch (SyncApiException e) {
+            outcome = e.getCode();
+            syncMetrics.recordSessionFailure(e.getCode());
+            throw e;
+        } finally {
+            syncMetrics.stopSessionTimer(sample, outcome);
+        }
+    }
+
+    private SyncSessionResponseTo doStartSession(String userEmail, SyncSessionRequestTo request) {
         UserEntity user = userRepository.getByEmail(userEmail);
         if (user == null) {
             // User reference omitted: the entity is not resolved, and emails are PII (FR-051).
@@ -96,6 +119,8 @@ public class SyncSessionService {
         response.setServerTime(Instant.now());
         response.setCategories(buildCategoryStatus(user.getId(), request.getDeviceId(), backlog));
         response.setBacklogPerCategory(backlog);
+
+        syncMetrics.refreshBacklog();
 
         log.info("Sync session started: user_id={} device_id={} protocol_version={}",
                 user.getId(), request.getDeviceId(), negotiated);

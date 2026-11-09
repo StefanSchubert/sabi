@@ -152,3 +152,21 @@ Used when a local-first user links an account with existing server data.
 2. Missing/invalid token → 401; request without `Authorization` never reaches the service logic.
 3. No PII in responses or logs (emails/usernames never appear; `user_id` only, FR-051).
 4. TLS enforced at the deployment layer; plaintext HTTP is not served in production.
+
+### Implementation notes (M0, verified 2026-11-09)
+
+- **Enforcement**: `/api/v1/sync/**` is covered by the existing `anyRequest().authenticated()` chain in
+  `WebSecurityConfig` — no sync-specific security config exists or is needed. The existing
+  `JWTAuthorizationFilter` handles the token: a **missing** (or non-`Bearer`) token passes through
+  unauthenticated and is rejected by the authorization filter with **403** (the server-wide
+  convention for all existing endpoints — property 2's "401" is the contract-level simplification);
+  an **invalid** `Bearer` token is rejected by the filter itself with **401**.
+- **Ownership (FR-049)**: the service resolves the acting user from the JWT principal
+  (`principal.getName()` = email) via `UserRepository.getByEmail` and filters **every** query by
+  the resolved user id. No sync request body carries a user id, so cross-user access is structurally
+  impossible; a JWT that does not resolve to an existing user (deleted account, stale token) is
+  rejected with **403** `SYNC_UNKNOWN_USER`. Verified by `SyncSessionServiceTest` (cross-user
+  isolation + unknown-user cases).
+- **PII (FR-051)**: sync service logs carry `user_id=` and the client-generated `device_id` only —
+  never emails or names, at any level. Metric names/tags are low-cardinality (outcome, problem
+  code, category) and PII-free.
