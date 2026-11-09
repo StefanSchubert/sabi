@@ -61,7 +61,7 @@
 - [X] T017 [P] Wire auth/ownership for all sync endpoints: enforce via existing `JWTAuthorizationFilter`; acting user resolved from JWT principal, NEVER from request payload; missing/invalid token → 401, cross-user access → 403 (FR-049, contracts/sync-api.md §Security)
 - [X] T018 [P] Add Micrometer metrics `sabi_sync_*` (operation duration timer, success/failure counter, pending backlog gauge per category) and structured logs without PII (`user_id=`/`aquarium_id=` only, never emails/names at INFO+) to the sync services in `sabi-server/src/main/java/de/bluewhale/sabi/services/sync/` (FR-057, research R8; registry already in `sabi-server/pom.xml`)
 - [X] T019 [P] Write JUnit tests in `sabi-server/src/test/java/de/bluewhale/sabi/services/sync/SyncSessionServiceTest.java`: version negotiation success/mismatch (426), per-category cursors, cross-user access rejected with 403
-- [ ] T020 Run the existing webclient Playwright regression suite after M0 + dual-ID alias layer — MUST be 100 % green (SC-006); fix any legacy-route regression before proceeding
+- [X] T020 Run the existing webclient Playwright regression suite after M0 + dual-ID alias layer — MUST be 100 % green (SC-006); fix any legacy-route regression before proceeding
 
 **Checkpoint**: 2a done → US1 can start. 2b done → US2 and all sync work can start.
 
