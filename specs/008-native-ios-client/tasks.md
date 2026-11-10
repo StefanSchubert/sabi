@@ -107,8 +107,8 @@
 
 ### Tests for User Story 2 (written FIRST, must FAIL before implementation) ⚠️
 
-- [ ] T037 [P] [US2] Write unit tests in `sabi-ios/SabiAppTests/InitialSyncResumeTests.swift`: interrupted initial sync resumes from checkpoint; completed parts not re-downloaded; no duplicates on re-run (FR-012, US2 AS3/AS5)
-- [ ] T038 [P] [US2] Write JUnit tests in `sabi-server/src/test/java/de/bluewhale/sabi/services/sync/ChangePullServiceTest.java`: cursor pagination (limit default 500, max 2000), stable ascending `seq` order, ownership filter (cross-user → 403)
+- [X] T037 [P] [US2] Write unit tests in `sabi-ios/SabiAppTests/InitialSyncResumeTests.swift`: interrupted initial sync resumes from checkpoint; completed parts not re-downloaded; no duplicates on re-run (FR-012, US2 AS3/AS5)
+- [X] T038 [P] [US2] Write JUnit tests in `sabi-server/src/test/java/de/bluewhale/sabi/services/sync/ChangePullServiceTest.java`: cursor pagination (limit default 500, max 2000), stable ascending `seq` order, ownership filter (cross-user → 403)
 
 ### Implementation for User Story 2
 
