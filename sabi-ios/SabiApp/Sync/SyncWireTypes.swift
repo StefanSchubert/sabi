@@ -1,0 +1,52 @@
+import Foundation
+
+/// Wire types of the sync change stream (contracts/sync-api.md, sync-protocol.md §3).
+///
+/// These mirror the server DTOs `SyncChangesResponseTo` / `SyncChangeTo`
+/// (sabi-boundary) for `GET /api/v1/sync/changes`. Payloads are opaque JSON
+/// documents — full entity snapshots with camelCase keys (FR-013); the sync
+/// engine maps them onto the local tables. Decoding the HTTP JSON body is the
+/// puller's responsibility (T043); these types are what the engine consumes.
+
+/// One change in a user's per-category change stream (a `sync_change_log` row).
+struct SyncChange: Sendable, Equatable {
+    /// `sync_change_log.id` — the cursor value (R4), monotonic per user.
+    let seq: Int64
+    /// `create` | `update` | `delete`.
+    let op: String
+    /// UUIDv7 of the affected entity.
+    let entityUuid: String
+    /// Per-entity monotonic revision counter (R5).
+    let revision: Int64
+    /// Full entity snapshot; `nil` for delete ops (FR-027).
+    let payload: Data?
+}
+
+/// One page of a category pull (`SyncChangesResponseTo`).
+struct SyncPullPage: Sendable, Equatable {
+    let category: String
+    let changes: [SyncChange]
+    /// Last seq of this page; 0 when the page is empty.
+    let nextCursor: Int64
+    /// True when no further changes exist for the category.
+    let complete: Bool
+}
+
+/// Progress report for the sync UI (T047): cumulative per category within a run.
+struct SyncProgress: Sendable, Equatable {
+    let category: String
+    /// Changes applied for this category so far in the current run.
+    let applied: Int64
+    /// Expected change count for the category (server count at run start).
+    let total: Int64
+    /// From the page's `complete` flag — true on the category's last event.
+    let isComplete: Bool
+}
+
+/// Abstraction over the change-pull endpoint — keeps HTTP concerns out of the
+/// engine and lets tests script the server (T037).
+protocol SyncPuller {
+    /// Pulls one page of changes for `category` strictly after `cursor`
+    /// (contracts/sync-api.md: cursor = last acknowledged seq, strict `>`).
+    func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage
+}
