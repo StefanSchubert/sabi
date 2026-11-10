@@ -153,3 +153,26 @@
 "signIn.error.server" = "The server returned an error (%@).";
 "signIn.error.googleNotAvailable" = "Google sign-in is not available in this build.";
 "signIn.error.storage" = "The credentials could not be stored securely.";
+
+/* Sync status (US2) */
+"syncStatus.title" = "Sync status";
+"syncStatus.idle" = "No sync in progress";
+"syncStatus.initialSyncInProgress" = "Initial sync in progress";
+"syncStatus.completed" = "Initial sync complete";
+"syncStatus.failed" = "Initial sync failed";
+
+/* Sync status - data categories */
+"syncStatus.category.tank" = "Tanks";
+"syncStatus.category.fish_stock" = "Fish";
+"syncStatus.category.fish_size_history" = "Size history";
+"syncStatus.category.coral_stock" = "Coral";
+"syncStatus.category.coral_growth_history" = "Growth history";
+"syncStatus.category.coral_polyp_condition" = "Polyp condition";
+"syncStatus.category.invertebrate_stock" = "Invertebrates";
+"syncStatus.category.invertebrate_water_sensitivity" = "Water sensitivity";
+"syncStatus.category.measurement" = "Measurements";
+"syncStatus.category.aquarium_event" = "Events";
+"syncStatus.category.dosing" = "Dosing";
+"syncStatus.category.maintenance" = "Maintenance";
+"syncStatus.category.plague_record" = "Plagues";
+"syncStatus.category.treatment" = "Treatments";

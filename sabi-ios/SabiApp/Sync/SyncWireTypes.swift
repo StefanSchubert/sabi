@@ -44,8 +44,10 @@ struct SyncProgress: Sendable, Equatable {
 }
 
 /// Abstraction over the change-pull endpoint — keeps HTTP concerns out of the
-/// engine and lets tests script the server (T037).
-protocol SyncPuller {
+/// engine and lets tests script the server (T037). `Sendable`: the engine may
+/// run off the main actor (FR-006), so the puller must be shareable across
+/// executors (stateless HTTP client or single-threaded test script).
+protocol SyncPuller: Sendable {
     /// Pulls one page of changes for `category` strictly after `cursor`
     /// (contracts/sync-api.md: cursor = last acknowledged seq, strict `>`).
     func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage

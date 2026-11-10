@@ -122,8 +122,9 @@ final class InitialSyncResumeTests: XCTestCase {
     /// A scripted stand-in for the pull endpoint: holds the full per-category change log
     /// (ascending `seq`) and slices it by the requested cursor — exactly like the real
     /// server (`cursor` = last acknowledged, strict `>`; contracts/sync-api.md). Every
-    /// call is recorded so tests can assert what was (re-)downloaded.
-    private final class ScriptedPuller: SyncPuller {
+    /// call is recorded so tests can assert what was (re-)downloaded. `@unchecked Sendable`
+    /// because the engine may run off-main (T047) while tests drive it from one thread.
+    private final class ScriptedPuller: SyncPuller, @unchecked Sendable {
         struct Call: Equatable { let category: String; let cursor: Int64 }
 
         private(set) var calls: [Call] = []
@@ -156,7 +157,7 @@ final class InitialSyncResumeTests: XCTestCase {
 
     /// Always serves the same complete page regardless of the requested cursor — simulates
     /// a server re-serving an already-acked range (overlap).
-    private final class FixedPagePuller: SyncPuller {
+    private struct FixedPagePuller: SyncPuller {
         private let page: SyncPullPage
         init(page: SyncPullPage) { self.page = page }
         func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage { page }

@@ -153,3 +153,26 @@
 "signIn.error.server" = "Der Server hat einen Fehler zurückgegeben (%@).";
 "signIn.error.googleNotAvailable" = "Google-Anmeldung ist in dieser Version nicht verfügbar.";
 "signIn.error.storage" = "Die Anmeldedaten konnten nicht sicher gespeichert werden.";
+
+/* Synchronisationsstatus (US2) */
+"syncStatus.title" = "Synchronisationsstatus";
+"syncStatus.idle" = "Keine Synchronisation läuft";
+"syncStatus.initialSyncInProgress" = "Erstsynchronisation läuft";
+"syncStatus.completed" = "Erstsynchronisation abgeschlossen";
+"syncStatus.failed" = "Erstsynchronisation fehlgeschlagen";
+
+/* Synchronisationsstatus - Datenkategorien */
+"syncStatus.category.tank" = "Aquarien";
+"syncStatus.category.fish_stock" = "Fische";
+"syncStatus.category.fish_size_history" = "Größenhistorie";
+"syncStatus.category.coral_stock" = "Korallen";
+"syncStatus.category.coral_growth_history" = "Wachstumshistorie";
+"syncStatus.category.coral_polyp_condition" = "Polyp-Zustand";
+"syncStatus.category.invertebrate_stock" = "Wirbellose";
+"syncStatus.category.invertebrate_water_sensitivity" = "Wasserempfindlichkeit";
+"syncStatus.category.measurement" = "Messungen";
+"syncStatus.category.aquarium_event" = "Ereignisse";
+"syncStatus.category.dosing" = "Dosierungen";
+"syncStatus.category.maintenance" = "Wartungen";
+"syncStatus.category.plague_record" = "Krankheiten";
+"syncStatus.category.treatment" = "Behandlungen";
