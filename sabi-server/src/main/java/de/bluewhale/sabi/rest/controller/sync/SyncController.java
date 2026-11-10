@@ -6,9 +6,11 @@
 package de.bluewhale.sabi.rest.controller.sync;
 
 import de.bluewhale.sabi.model.sync.SyncChangesResponseTo;
+import de.bluewhale.sabi.model.sync.SyncReferenceResponseTo;
 import de.bluewhale.sabi.model.sync.SyncSessionRequestTo;
 import de.bluewhale.sabi.model.sync.SyncSessionResponseTo;
 import de.bluewhale.sabi.services.sync.ChangePullService;
+import de.bluewhale.sabi.services.sync.ReferenceService;
 import de.bluewhale.sabi.services.sync.SyncApiException;
 import de.bluewhale.sabi.services.sync.SyncSessionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -44,9 +46,14 @@ public class SyncController {
 
     private final ChangePullService changePullService;
 
-    public SyncController(SyncSessionService syncSessionService, ChangePullService changePullService) {
+    private final ReferenceService referenceService;
+
+    public SyncController(SyncSessionService syncSessionService,
+                          ChangePullService changePullService,
+                          ReferenceService referenceService) {
         this.syncSessionService = syncSessionService;
         this.changePullService = changePullService;
+        this.referenceService = referenceService;
     }
 
     /**
@@ -92,6 +99,31 @@ public class SyncController {
             }
             SyncChangesResponseTo response = changePullService.pullChanges(
                     principal.getName(), category, cursor, limit);
+            return ResponseEntity.ok(response);
+        } catch (SyncApiException e) {
+            return problemResponse(e);
+        }
+    }
+
+    /**
+     * Refreshes one kind of reference data (contracts/sync-api.md, FR-009): units,
+     * parameters or community catalogues strictly newer than {@code sinceRevision}.
+     * Read-only and single page ({@code complete} always true) — no outbox, no cursors.
+     * Reference data is global; the JWT only authenticates the request (FR-049).
+     */
+    @Operation(summary = "Refresh reference data (unit/parameter/catalogue_*) since a revision (FR-009)")
+    @GetMapping(value = "/reference", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> refreshReference(@RequestParam(required = false) String kind,
+                                              @RequestParam(defaultValue = "0") long sinceRevision,
+                                              Principal principal) {
+        try {
+            if (principal == null || principal.getName() == null) {
+                // Unreachable while the security chain requires authentication for /api/**,
+                // but keep the contract's 401 behavior explicit and PII-free.
+                throw new SyncApiException(HttpStatus.UNAUTHORIZED, "SYNC_UNAUTHORIZED",
+                        "Authentication required");
+            }
+            SyncReferenceResponseTo response = referenceService.reference(kind, sinceRevision);
             return ResponseEntity.ok(response);
         } catch (SyncApiException e) {
             return problemResponse(e);
