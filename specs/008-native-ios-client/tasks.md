@@ -112,7 +112,7 @@
 
 ### Implementation for User Story 2
 
-- [ ] T039 [P] [US2] Implement Keychain credential store in `sabi-ios/SabiApp/Networking/CredentialStore.swift`: tokens/refresh material ONLY in Keychain, never in plain app storage (FR-046)
+- [X] T039 [P] [US2] Implement Keychain credential store in `sabi-ios/SabiApp/Networking/CredentialStore.swift`: tokens/refresh material ONLY in Keychain, never in plain app storage (FR-046)
 - [ ] T040 [US2] Implement auth client in `sabi-ios/SabiApp/Networking/AuthClient.swift`: email/password via `POST api/auth/login` and Google via `POST api/auth/oidc/google`, receiving the Bearer JWT (FR-010, research R7)
 - [ ] T041 [US2] Implement token lifecycle in `sabi-ios/SabiApp/Networking/TokenManager.swift`: transparent renewal before expiry; token expired after offline period → re-authentication prompt on reconnect, local data and pending changes untouched (FR-047)
 - [ ] T042 [US2] Implement sign-in UI in `sabi-ios/SabiApp/Features/Account/`: email/password + Google; invalid credentials → clear error, no partial account state, app remains fully usable local-only (FR-014)
