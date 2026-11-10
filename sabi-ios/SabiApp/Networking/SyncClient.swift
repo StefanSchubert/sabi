@@ -13,6 +13,7 @@ import Foundation
 /// - `POST api/v1/sync/push`    — batch ≤ 200 items, per-item accepted/conflict/rejected
 /// - `POST api/v1/sync/ack`     — advance this device's pull position (R6)
 /// - `GET  api/v1/sync/status`  — server-side sync state (FR-038/FR-039)
+/// - `GET  api/v1/sync/reference` — read-only reference refresh (FR-009)
 ///
 /// Errors are problem JSON (`application/problem+json`) with a machine-readable
 /// `code`; the client maps them to typed, PII-free failures (FR-051). Idempotency
@@ -274,6 +275,41 @@ struct SyncClient: Sendable {
         }
     }
 
+    // MARK: - Reference refresh (FR-009)
+
+    /// Refreshes one reference kind strictly newer than `sinceRevision`
+    /// (contracts/sync-api.md §reference). Single page — the reference data is
+    /// small enough that `complete` is always true. Entries are opaque documents
+    /// carrying their own `uuid` + `serverRevision`; the caller maps them onto
+    /// the local reference tables (ReferenceRefresher).
+    func reference(
+        session: SyncSession,
+        kind: String,
+        sinceRevision: Int64 = 0
+    ) async throws -> SyncReferencePage {
+        let items = [
+            URLQueryItem(name: "kind", value: kind),
+            URLQueryItem(name: "sinceRevision", value: String(sinceRevision))]
+        guard var components = URLComponents(
+            url: baseURL.appendingPathComponent("api/v1/sync/reference"),
+            resolvingAgainstBaseURL: false) else {
+            throw SyncError.transport("invalid URL")
+        }
+        components.queryItems = items
+        guard let url = components.url else { throw SyncError.transport("invalid URL") }
+
+        let request = try await authorizedRequest(
+            url: url, method: "GET", version: session.negotiatedProtocolVersion, body: nil)
+        let (data, response) = try await send(request)
+        try checkStatus(response, data: data)
+
+        do {
+            return try JSONDecoder().decode(SyncReferencePage.self, from: data)
+        } catch {
+            throw SyncError.invalidResponse("reference response not decodable")
+        }
+    }
+
     // MARK: - Plumbing
 
     private func authorizedRequest(
@@ -410,6 +446,14 @@ struct SyncStatus: Sendable, Equatable {
     let openConflicts: Int64
     /// Currently negotiated protocol version.
     let protocolVersion: String
+}
+
+/// One reference-refresh page (`GET /reference`, FR-009). Entries are opaque
+/// documents (uuid + serverRevision); the client maps them column by column.
+struct SyncReferencePage: Decodable, Sendable {
+    let entries: [JSONValue]
+    /// Always true for reference data (single page, no cursors).
+    let complete: Bool
 }
 
 /// Typed sync failures — never carries PII (FR-051).

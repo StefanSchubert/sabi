@@ -350,6 +350,52 @@ final class SyncClientTests: XCTestCase {
         }
     }
 
+    // MARK: - Reference refresh (FR-009)
+
+    func testReferenceSendsKindAndSinceRevisionWithVersionHeader() async throws {
+        let payload = #"""
+        {
+          "entries": [
+            { "uuid": "u-1", "name": "Celsius", "symbol": "°C", "serverRevision": 1700000000 },
+            { "uuid": "u-2", "name": null, "symbol": "%", "serverRevision": 1700000001 }
+          ],
+          "complete": true
+        }
+        """#
+        transport.respond(with: .init(status: 200, data: Data(payload.utf8)))
+
+        let page = try await client.reference(session: session, kind: "unit", sinceRevision: 1699999999)
+
+        XCTAssertEqual(page.entries.count, 2)
+        XCTAssertTrue(page.complete)
+        let request = try XCTUnwrap(transport.lastRequest)
+        XCTAssertEqual(request.url?.absoluteString,
+                       "https://sabi-project.net/sabi/api/v1/sync/reference?kind=unit&sinceRevision=1699999999")
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), token)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Sabi-Sync-Version"), "1.0")
+    }
+
+    func testReference401IsUnauthorized() async {
+        transport.respond(with: .init(status: 401, data: Data()))
+        let session = self.session
+        await assertSyncError(.unauthorized, client: client) {
+            try await $0.reference(session: session, kind: "unit")
+        }
+    }
+
+    func testReferenceUndecodable200IsInvalidResponse() async {
+        transport.respond(with: .init(status: 200, data: Data("not-json".utf8)))
+        do {
+            _ = try await client.reference(session: session, kind: "unit")
+            XCTFail("expected SyncError")
+        } catch {
+            guard case .invalidResponse = error as? SyncError else {
+                return XCTFail("expected .invalidResponse, got \(error)")
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func assertSyncError(
