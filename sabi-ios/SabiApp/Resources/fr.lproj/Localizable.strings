@@ -131,3 +131,25 @@
 "plagueStatus.observed" = "Observée";
 "plagueStatus.treated" = "Traitée";
 "plagueStatus.resolved" = "Résolue";
+
+/* Compte / connexion (US2) */
+"account.title" = "Compte";
+"account.signedInAs" = "Connecté en tant que";
+"account.signOut" = "Se déconnecter";
+"tankList.account" = "Compte";
+
+/* Écran de connexion */
+"signIn.title" = "Se connecter";
+"signIn.email" = "E-mail";
+"signIn.password" = "Mot de passe";
+"signIn.submit" = "Se connecter";
+"signIn.google" = "Se connecter avec Google";
+
+/* Erreurs de connexion */
+"signIn.error.invalidCredentials" = "L'e-mail ou le mot de passe est incorrect.";
+"signIn.error.identityConflict" = "Cet e-mail est déjà lié à un autre compte Google.";
+"signIn.error.accountLocked" = "Ce compte est verrouillé (e-mail non vérifié).";
+"signIn.error.offline" = "Aucune connexion au serveur. Vérifiez votre réseau et réessayez.";
+"signIn.error.server" = "Le serveur a renvoyé une erreur (%@).";
+"signIn.error.googleNotAvailable" = "La connexion Google n'est pas disponible dans cette version.";
+"signIn.error.storage" = "Les identifiants n'ont pas pu être stockés en toute sécurité.";

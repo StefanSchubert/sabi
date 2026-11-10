@@ -131,3 +131,25 @@
 "plagueStatus.observed" = "Beobachtet";
 "plagueStatus.treated" = "Behandelt";
 "plagueStatus.resolved" = "Abgeschlossen";
+
+/* Konto / Anmelden (US2) */
+"account.title" = "Konto";
+"account.signedInAs" = "Angemeldet als";
+"account.signOut" = "Abmelden";
+"tankList.account" = "Konto";
+
+/* Anmeldebildschirm */
+"signIn.title" = "Anmelden";
+"signIn.email" = "E-Mail";
+"signIn.password" = "Passwort";
+"signIn.submit" = "Anmelden";
+"signIn.google" = "Mit Google anmelden";
+
+/* Anmeldefehler */
+"signIn.error.invalidCredentials" = "E-Mail oder Passwort ist falsch.";
+"signIn.error.identityConflict" = "Diese E-Mail ist bereits mit einem anderen Google-Konto verknüpft.";
+"signIn.error.accountLocked" = "Dieses Konto ist gesperrt (E-Mail nicht verifiziert).";
+"signIn.error.offline" = "Keine Verbindung zum Server. Bitte Netzwerk prüfen und erneut versuchen.";
+"signIn.error.server" = "Der Server hat einen Fehler zurückgegeben (%@).";
+"signIn.error.googleNotAvailable" = "Google-Anmeldung ist in dieser Version nicht verfügbar.";
+"signIn.error.storage" = "Die Anmeldedaten konnten nicht sicher gespeichert werden.";

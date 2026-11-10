@@ -131,3 +131,25 @@
 "plagueStatus.observed" = "Observado";
 "plagueStatus.treated" = "Tratado";
 "plagueStatus.resolved" = "Resuelto";
+
+/* Cuenta / inicio de sesión (US2) */
+"account.title" = "Cuenta";
+"account.signedInAs" = "Sesión iniciada como";
+"account.signOut" = "Cerrar sesión";
+"tankList.account" = "Cuenta";
+
+/* Pantalla de inicio de sesión */
+"signIn.title" = "Iniciar sesión";
+"signIn.email" = "Correo electrónico";
+"signIn.password" = "Contraseña";
+"signIn.submit" = "Iniciar sesión";
+"signIn.google" = "Iniciar sesión con Google";
+
+/* Errores de inicio de sesión */
+"signIn.error.invalidCredentials" = "El correo electrónico o la contraseña no es correcto.";
+"signIn.error.identityConflict" = "Este correo ya está vinculado a otra cuenta de Google.";
+"signIn.error.accountLocked" = "Esta cuenta está bloqueada (correo no verificado).";
+"signIn.error.offline" = "No hay conexión con el servidor. Comprueba la red e inténtalo de nuevo.";
+"signIn.error.server" = "El servidor devolvió un error (%@).";
+"signIn.error.googleNotAvailable" = "El inicio de sesión con Google no está disponible en esta versión.";
+"signIn.error.storage" = "No se pudieron guardar las credenciales de forma segura.";

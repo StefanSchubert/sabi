@@ -30,6 +30,10 @@ final class AppEnvironment {
     /// The typed boot failure, when `db` is nil.
     private(set) var bootError: LocalStoreError?
 
+    /// Account + sign-in state (US2). Signing in is optional — the app is
+    /// local-only by default and stays fully usable when signed out (FR-014).
+    let account: AccountViewModel
+
     init() {
         #if DEBUG
         Self.resetLocalStoreIfRequested()
@@ -42,6 +46,10 @@ final class AppEnvironment {
         } catch {
             bootError = LocalStoreErrorMapper.map(error)
         }
+        account = AccountViewModel(
+            tokenManager: TokenManager(store: CredentialStore()),
+            authClient: AuthClient(baseURL: AppConfig.backendBaseURL, transport: URLSessionTransport()),
+            google: UnconfiguredGoogleIdTokenProvider())
     }
 
     /// Closes the database cleanly (WAL checkpointed, `-wal` removed).

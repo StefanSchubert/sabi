@@ -94,6 +94,12 @@ struct TokenManager: Sendable {
         return creds.token                            // comfortably valid (or unparseable exp)
     }
 
+    /// Stores a freshly obtained credential set (successful sign-in). The
+    /// `Bearer ` prefix contract is already guaranteed by `AuthClient`.
+    func storeCredentials(_ result: AuthClient.AuthResult) throws {
+        try store.save(.init(email: result.email, token: result.token))
+    }
+
     /// Signs out: clears the Keychain credential only. Local data and pending
     /// changes are untouched (FR-048).
     func signOut() { store.clear() }

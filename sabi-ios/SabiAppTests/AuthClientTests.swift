@@ -15,37 +15,12 @@ final class AuthClientTests: XCTestCase {
 
     private let baseURL = URL(string: "https://sabi-project.net/sabi")!
 
-    /// Records the last request and replays a canned response. Tests run
-    /// serially on one thread, so no synchronization is needed.
-    private final class ScriptedTransport: AuthTransport, @unchecked Sendable {
-        struct Canned {
-            let status: Int
-            let data: Data
-            var headers: [String: String] = [:]
-        }
-
-        var lastRequest: URLRequest?
-        var canned = Canned(status: 200, data: Data())
-
-        func respond(with canned: Canned) { self.canned = canned }
-
-        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-            lastRequest = request
-            let http = HTTPURLResponse(
-                url: request.url!,
-                statusCode: canned.status,
-                httpVersion: nil,
-                headerFields: canned.headers)!
-            return (canned.data, http)
-        }
-    }
-
-    private var transport: ScriptedTransport!
+    private var transport: ScriptedAuthTransport!
     private var client: AuthClient!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        transport = ScriptedTransport()
+        transport = ScriptedAuthTransport()
         client = AuthClient(baseURL: baseURL, transport: transport)
     }
 

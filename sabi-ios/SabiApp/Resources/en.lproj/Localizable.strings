@@ -131,3 +131,25 @@
 "plagueStatus.observed" = "Observed";
 "plagueStatus.treated" = "Treated";
 "plagueStatus.resolved" = "Resolved";
+
+/* Account / sign-in (US2) */
+"account.title" = "Account";
+"account.signedInAs" = "Signed in as";
+"account.signOut" = "Sign out";
+"tankList.account" = "Account";
+
+/* Sign-in screen */
+"signIn.title" = "Sign in";
+"signIn.email" = "Email";
+"signIn.password" = "Password";
+"signIn.submit" = "Sign in";
+"signIn.google" = "Sign in with Google";
+
+/* Sign-in errors */
+"signIn.error.invalidCredentials" = "Email or password is incorrect.";
+"signIn.error.identityConflict" = "This email is already linked to a different Google account.";
+"signIn.error.accountLocked" = "This account is locked (email not verified).";
+"signIn.error.offline" = "No connection to the server. Check your network and try again.";
+"signIn.error.server" = "The server returned an error (%@).";
+"signIn.error.googleNotAvailable" = "Google sign-in is not available in this build.";
+"signIn.error.storage" = "The credentials could not be stored securely.";

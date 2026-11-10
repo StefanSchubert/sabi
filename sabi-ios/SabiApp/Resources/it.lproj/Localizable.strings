@@ -131,3 +131,25 @@
 "plagueStatus.observed" = "Osservata";
 "plagueStatus.treated" = "Trattata";
 "plagueStatus.resolved" = "Risolta";
+
+/* Account / accesso (US2) */
+"account.title" = "Account";
+"account.signedInAs" = "Accesso effettuato come";
+"account.signOut" = "Esci";
+"tankList.account" = "Account";
+
+/* Schermata di accesso */
+"signIn.title" = "Accedi";
+"signIn.email" = "E-mail";
+"signIn.password" = "Password";
+"signIn.submit" = "Accedi";
+"signIn.google" = "Accedi con Google";
+
+/* Errori di accesso */
+"signIn.error.invalidCredentials" = "E-mail o password errati.";
+"signIn.error.identityConflict" = "Questa e-mail è già collegata a un altro account Google.";
+"signIn.error.accountLocked" = "Questo account è bloccato (e-mail non verificata).";
+"signIn.error.offline" = "Nessuna connessione al server. Controlla la rete e riprova.";
+"signIn.error.server" = "Il server ha restituito un errore (%@).";
+"signIn.error.googleNotAvailable" = "L'accesso con Google non è disponibile in questa versione.";
+"signIn.error.storage" = "Le credenziali non sono state salvate in modo sicuro.";

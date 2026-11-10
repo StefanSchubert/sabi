@@ -33,6 +33,7 @@ struct TankListView: View {
     @State private var tanks: [Tank] = []
     @State private var pendingCount: Int = 0
     @State private var showingCreateForm = false
+    @State private var showingAccount = false
 
     var body: some View {
         List {
@@ -55,6 +56,14 @@ struct TankListView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 SyncPendingBadge(count: pendingCount)
                 Button {
+                    showingAccount = true
+                } label: {
+                    Label(
+                        String(localized: "tankList.account"),
+                        systemImage: env.account.isSignedIn ? "person.circle.fill" : "person.circle")
+                }
+                .accessibilityIdentifier("tankList.account")
+                Button {
                     showingCreateForm = true
                 } label: {
                     Label(String(localized: "tankList.add"), systemImage: "plus")
@@ -64,6 +73,9 @@ struct TankListView: View {
         }
         .sheet(isPresented: $showingCreateForm) {
             TankFormView(tank: nil, onSaved: reload)
+        }
+        .sheet(isPresented: $showingAccount) {
+            AccountView()
         }
         .onAppear(perform: reload)
     }
