@@ -204,9 +204,12 @@ public class ChangePullServiceTest implements TestContainerVersions {
 
         // 5 changes, limit 2 → exactly 3 pages: 2 + 2 + 1.
         assertThat(pages).isEqualTo(3);
+        // saveAll() returns entities in EclipseLink flush order, not insertion order —
+        // the service contract is ascending seq, so sort the expected ids.
         assertThat(pageSeqs)
                 .doesNotHaveDuplicates()
-                .containsExactlyElementsOf(all.stream().map(SyncChangeLogEntity::getId).toList());
+                .containsExactlyElementsOf(
+                        all.stream().map(SyncChangeLogEntity::getId).sorted().toList());
     }
 
     @Test

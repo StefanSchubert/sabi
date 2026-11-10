@@ -6,6 +6,7 @@
 package de.bluewhale.sabi.persistence.repositories;
 
 import de.bluewhale.sabi.persistence.model.SyncChangeLogEntity;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -34,6 +35,14 @@ public interface SyncChangeLogRepository extends JpaRepository<SyncChangeLogEnti
      * has not pulled yet ({@code pendingRemoteChanges} in the session response).
      */
     long countByUserIdAndEntityTypeAndIdGreaterThan(Long userId, String entityType, Long id);
+
+    /**
+     * Paged pull (contracts/sync-api.md, GET /changes): changes of one category for one
+     * user strictly after {@code id}, in ascending id (= seq) order, limited by the page.
+     * The caller requests {@code limit + 1} rows to detect whether a next page exists.
+     */
+    List<SyncChangeLogEntity> findByIdGreaterThanAndUserIdAndEntityTypeOrderByIdAsc(
+            Long id, Long userId, String entityType, Pageable pageable);
 
     /**
      * Server-wide pending backlog per category: change-log rows beyond the MIN

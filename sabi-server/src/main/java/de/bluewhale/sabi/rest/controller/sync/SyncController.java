@@ -5,8 +5,10 @@
 
 package de.bluewhale.sabi.rest.controller.sync;
 
+import de.bluewhale.sabi.model.sync.SyncChangesResponseTo;
 import de.bluewhale.sabi.model.sync.SyncSessionRequestTo;
 import de.bluewhale.sabi.model.sync.SyncSessionResponseTo;
+import de.bluewhale.sabi.services.sync.ChangePullService;
 import de.bluewhale.sabi.services.sync.SyncApiException;
 import de.bluewhale.sabi.services.sync.SyncSessionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -15,9 +17,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
@@ -38,8 +42,11 @@ public class SyncController {
 
     private final SyncSessionService syncSessionService;
 
-    public SyncController(SyncSessionService syncSessionService) {
+    private final ChangePullService changePullService;
+
+    public SyncController(SyncSessionService syncSessionService, ChangePullService changePullService) {
         this.syncSessionService = syncSessionService;
+        this.changePullService = changePullService;
     }
 
     /**
@@ -59,6 +66,32 @@ public class SyncController {
                         "Authentication required");
             }
             SyncSessionResponseTo response = syncSessionService.startSession(principal.getName(), request);
+            return ResponseEntity.ok(response);
+        } catch (SyncApiException e) {
+            return problemResponse(e);
+        }
+    }
+
+    /**
+     * Pulls remote changes for one category since a cursor (contracts/sync-api.md, FR-028).
+     * One category per request; the client loops categories and pages until {@code complete}.
+     * The pull is idempotent — re-pulling a range yields the same changes.
+     */
+    @Operation(summary = "Pull remote changes for one category since a cursor (paginated, idempotent)")
+    @GetMapping(value = "/changes", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> pullChanges(@RequestParam String category,
+                                         @RequestParam(defaultValue = "0") long cursor,
+                                         @RequestParam(required = false) Integer limit,
+                                         Principal principal) {
+        try {
+            if (principal == null || principal.getName() == null) {
+                // Unreachable while the security chain requires authentication for /api/**,
+                // but keep the contract's 401 behavior explicit and PII-free.
+                throw new SyncApiException(HttpStatus.UNAUTHORIZED, "SYNC_UNAUTHORIZED",
+                        "Authentication required");
+            }
+            SyncChangesResponseTo response = changePullService.pullChanges(
+                    principal.getName(), category, cursor, limit);
             return ResponseEntity.ok(response);
         } catch (SyncApiException e) {
             return problemResponse(e);
