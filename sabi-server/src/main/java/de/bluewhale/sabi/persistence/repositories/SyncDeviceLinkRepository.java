@@ -9,6 +9,7 @@ import de.bluewhale.sabi.persistence.model.SyncDeviceLinkId;
 import de.bluewhale.sabi.persistence.model.SyncDeviceLinkEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -18,5 +19,8 @@ import java.util.Optional;
 public interface SyncDeviceLinkRepository extends JpaRepository<SyncDeviceLinkEntity, SyncDeviceLinkId> {
 
     Optional<SyncDeviceLinkEntity> findByUserIdAndDeviceId(Long userId, String deviceId);
+
+    /** All sync devices linked to the user (drives ack-gated tombstone purging, R6). */
+    List<SyncDeviceLinkEntity> findByUserId(Long userId);
 
 }

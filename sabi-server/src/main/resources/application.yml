@@ -80,6 +80,10 @@ sabi:
     users: ${SABI_ADMIN_USERS:admin@sabi-project.net}
   reminder:
     scheduler-cron: "0 0 9 * * *"
+  sync:
+    tombstone:
+      # Ack-gated purge of expired sync_tombstone rows (T055, R6)
+      purge-cron: "0 30 2 * * *"
   email:
     no-reply-address: ${SABI_EMAIL_NO_REPLY_ADDRESS:no-reply@sabi-project.net}
     base-url: ${SABI_EMAIL_BASE_URL:https://sabi-project.net}

@@ -9,6 +9,8 @@ import de.bluewhale.sabi.persistence.model.SyncTombstoneEntity;
 import de.bluewhale.sabi.persistence.model.SyncTombstoneId;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -20,5 +22,8 @@ public interface SyncTombstoneRepository extends JpaRepository<SyncTombstoneEnti
     /** The tombstone of one entity for the owning user, if it exists. */
     Optional<SyncTombstoneEntity> findByUserIdAndEntityTypeAndEntityUuid(Long userId, String entityType,
                                                                           String entityUuid);
+
+    /** All tombstones whose retention has passed (purge candidates, R6). */
+    List<SyncTombstoneEntity> findByExpiresAtBefore(LocalDateTime expiresAt);
 
 }

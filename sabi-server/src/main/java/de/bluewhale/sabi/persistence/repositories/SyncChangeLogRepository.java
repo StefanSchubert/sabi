@@ -76,4 +76,17 @@ public interface SyncChangeLogRepository extends JpaRepository<SyncChangeLogEnti
     SyncChangeLogEntity findFirstByUserIdAndEntityTypeAndEntityUuidOrderByRevisionDescIdDesc(
             Long userId, String entityType, String entityUuid);
 
+    /**
+     * Change-sequence (id) of the newest {@code delete} change of one entity for the
+     * owning user — the ack position a device must have passed before the entity's
+     * tombstone may be purged (ack-gated purge, R6). {@code null} when no delete change
+     * is recorded (the row was pruned or the entity was never deleted).
+     */
+    @Query("SELECT MAX(e.id) FROM SyncChangeLogEntity e " +
+            "WHERE e.userId = :userId AND e.entityType = :entityType " +
+            "AND e.entityUuid = :entityUuid AND e.op = 'delete'")
+    Long findMaxDeleteSeq(@Param("userId") Long userId,
+                          @Param("entityType") String entityType,
+                          @Param("entityUuid") String entityUuid);
+
 }
