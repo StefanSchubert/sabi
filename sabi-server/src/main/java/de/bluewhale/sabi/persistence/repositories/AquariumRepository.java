@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * SpringDataRepository
@@ -57,4 +58,9 @@ public interface AquariumRepository extends JpaRepository<AquariumEntity, Long> 
      * @return Amount of tanks for which the User has activated the API Key Feature.
      */
     Long countAquariumEntitiesByTemperatureApiKeyNotNull();
+
+    /**
+     * Sync (spec 008-native-ios-client): lookup by canonical UUIDv7 identity.
+     */
+    Optional<AquariumEntity> findByUuid(String uuid);
 }

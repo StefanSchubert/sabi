@@ -52,5 +52,10 @@ public interface TankCoralStockRepository extends JpaRepository<TankCoralStockEn
      */
     @Query("SELECT c FROM TankCoralStockEntity c WHERE c.aquariumId = :aquariumId AND c.departedOn IS NULL")
     List<TankCoralStockEntity> findActiveByAquariumId(@Param("aquariumId") Long aquariumId);
+
+    /**
+     * Sync (spec 008-native-ios-client): lookup by canonical UUIDv7 identity.
+     */
+    Optional<TankCoralStockEntity> findByUuid(String uuid);
 }
 

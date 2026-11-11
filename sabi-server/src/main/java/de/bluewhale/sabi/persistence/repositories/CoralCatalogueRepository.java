@@ -33,4 +33,9 @@ public interface CoralCatalogueRepository extends JpaRepository<CoralCatalogueEn
      * Creator ownership check: verify caller is the proposer.
      */
     Optional<CoralCatalogueEntity> findByIdAndProposerUserId(Long id, Long proposerUserId);
+
+    /**
+     * Sync (spec 008-native-ios-client): lookup by canonical UUIDv7 identity.
+     */
+    Optional<CoralCatalogueEntity> findByUuid(String uuid);
 }

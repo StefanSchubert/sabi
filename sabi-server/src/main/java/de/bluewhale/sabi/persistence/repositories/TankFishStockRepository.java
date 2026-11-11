@@ -61,5 +61,10 @@ public interface TankFishStockRepository extends JpaRepository<TankFishStockEnti
     @Query("UPDATE TankFishStockEntity f SET f.deletedAt = :now WHERE f.aquariumId = :aquariumId")
     void softDeleteAllByAquariumId(@Param("aquariumId") Long aquariumId, @Param("now") LocalDateTime now);
 
+    /**
+     * Sync (spec 008-native-ios-client): lookup by canonical UUIDv7 identity.
+     */
+    Optional<TankFishStockEntity> findByUuid(String uuid);
+
 }
 

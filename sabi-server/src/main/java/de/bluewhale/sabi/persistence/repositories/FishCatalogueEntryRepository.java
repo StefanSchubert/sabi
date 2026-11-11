@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Repository for FishCatalogueEntryEntity.
@@ -56,6 +57,11 @@ public interface FishCatalogueEntryRepository extends JpaRepository<FishCatalogu
      * Admin: all entries regardless of status, sorted alphabetically by scientific name.
      */
     List<FishCatalogueEntryEntity> findAllByOrderByScientificNameAsc();
+
+    /**
+     * Sync (spec 008-native-ios-client): lookup by canonical UUIDv7 identity.
+     */
+    Optional<FishCatalogueEntryEntity> findByUuid(String uuid);
 
 }
 

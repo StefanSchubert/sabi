@@ -19,4 +19,9 @@ public interface InvertebrateCatalogueRepository extends JpaRepository<Invertebr
     List<InvertebrateCatalogueEntity> findByScientificNameAndStatusIn(String scientificName, List<String> statuses);
     List<InvertebrateCatalogueEntity> findByStatusOrderByProposalDateDesc(String status);
     Optional<InvertebrateCatalogueEntity> findByIdAndProposerUserId(Long id, Long proposerUserId);
+
+    /**
+     * Sync (spec 008-native-ios-client): lookup by canonical UUIDv7 identity.
+     */
+    Optional<InvertebrateCatalogueEntity> findByUuid(String uuid);
 }

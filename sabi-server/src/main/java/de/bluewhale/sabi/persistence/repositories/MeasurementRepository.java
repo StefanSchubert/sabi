@@ -11,6 +11,9 @@ import de.bluewhale.sabi.persistence.model.UserEntity;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.lang.Nullable;
 
 import java.util.List;
@@ -100,5 +103,10 @@ public interface MeasurementRepository extends JpaRepository<MeasurementEntity, 
      * @return number of measurements without those of given user
      */
     @NotNull Long countAllByUserIsNot(@NotNull UserEntity user);
+
+    /**
+     * Sync (spec 008-native-ios-client): lookup by canonical UUIDv7 identity.
+     */
+    Optional<MeasurementEntity> findByUuid(String uuid);
 
 }

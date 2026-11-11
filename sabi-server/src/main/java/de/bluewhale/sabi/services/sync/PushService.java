@@ -80,6 +80,7 @@ public class PushService {
     private final SyncTombstoneRepository tombstoneRepository;
     private final SyncIdempotencyRepository idempotencyRepository;
     private final ChangeLogWriter changeLogWriter;
+    private final SyncDomainApplier domainApplier;
 
     /** Tombstone retention in days (R6, default 180); the purge is ack-gated. */
     @Value("${sabi.sync.tombstone.retention-days:180}")
@@ -89,12 +90,14 @@ public class PushService {
                        SyncChangeLogRepository changeLogRepository,
                        SyncTombstoneRepository tombstoneRepository,
                        SyncIdempotencyRepository idempotencyRepository,
-                       ChangeLogWriter changeLogWriter) {
+                       ChangeLogWriter changeLogWriter,
+                       SyncDomainApplier domainApplier) {
         this.userRepository = userRepository;
         this.changeLogRepository = changeLogRepository;
         this.tombstoneRepository = tombstoneRepository;
         this.idempotencyRepository = idempotencyRepository;
         this.changeLogWriter = changeLogWriter;
+        this.domainApplier = domainApplier;
     }
 
     /**
@@ -167,11 +170,19 @@ public class PushService {
                         user.getId(), item.getCategory(), item.getEntityUuid())
                 .orElse(null);
 
-        return switch (item.getOp()) {
+        SyncPushResultTo result = switch (item.getOp()) {
             case CREATE -> processCreate(user, item, current, tombstone);
             case UPDATE -> processUpdate(user, item, current, tombstone);
             case DELETE -> processDelete(user, item, current, tombstone);
         };
+
+        if (result.getStatus() == SyncPushStatus.ACCEPTED) {
+            // Materialize the accepted change into the domain tables (legacy webclient
+            // projection, US3 round-trip). The applier suppresses the T096 change-log
+            // observer while writing — this push already recorded its own change.
+            domainApplier.apply(user, item);
+        }
+        return result;
     }
 
     /**

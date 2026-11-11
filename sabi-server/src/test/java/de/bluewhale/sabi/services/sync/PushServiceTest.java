@@ -12,7 +12,9 @@ import de.bluewhale.sabi.model.sync.SyncPushRequestTo;
 import de.bluewhale.sabi.model.sync.SyncPushResponseTo;
 import de.bluewhale.sabi.model.sync.SyncPushResultTo;
 import de.bluewhale.sabi.model.sync.SyncPushStatus;
+import de.bluewhale.sabi.persistence.model.AquariumEntity;
 import de.bluewhale.sabi.persistence.model.UserEntity;
+import de.bluewhale.sabi.persistence.repositories.AquariumRepository;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
 import de.bluewhale.sabi.util.TestContainerVersions;
 import org.junit.jupiter.api.AfterAll;
@@ -74,6 +76,9 @@ public class PushServiceTest implements TestContainerVersions {
 
     @Autowired
     UserRepository userRepository;
+
+    @Autowired
+    AquariumRepository aquariumRepository;
 
     @Autowired
     JdbcTemplate jdbcTemplate;
@@ -447,5 +452,37 @@ public class PushServiceTest implements TestContainerVersions {
 
         assertThat(result(response, 0).getStatus()).isEqualTo(SyncPushStatus.REJECTED);
         assertThat(result(response, 0).getCode()).isEqualTo("SYNC_UNKNOWN_ENTITY");
+    }
+
+    // ── domain materialization (US3 round-trip: app → webclient) ─────────────
+
+    @Test
+    void acceptedPush_materializesDomainRow() {
+        UserEntity user = createTestUser("push-materialize@example.com");
+
+        SyncPushResponseTo response = push(user,
+                item("key-m1", "tank", SyncOp.CREATE, TANK_UUID, 0, TANK_DOC));
+
+        assertThat(result(response, 0).getStatus()).isEqualTo(SyncPushStatus.ACCEPTED);
+        // The webclient reads domain tables — the accepted push must have written one.
+        AquariumEntity tank = aquariumRepository.findByUuid(TANK_UUID).orElse(null);
+        assertThat(tank).isNotNull();
+        assertThat(tank.getDescription()).isEqualTo("Reef Tank");
+        assertThat(tank.getSize()).isEqualTo(250);
+    }
+
+    @Test
+    void acceptedDelete_removesMaterializedDomainRow() {
+        UserEntity user = createTestUser("push-materialize-del@example.com");
+
+        SyncPushResponseTo created = push(user,
+                item("key-m2", "tank", SyncOp.CREATE, TANK_UUID, 0, TANK_DOC));
+        assertThat(result(created, 0).getStatus()).isEqualTo(SyncPushStatus.ACCEPTED);
+
+        SyncPushResponseTo deleted = push(user,
+                item("key-m3", "tank", SyncOp.DELETE, TANK_UUID, 1, null));
+        assertThat(result(deleted, 0).getStatus()).isEqualTo(SyncPushStatus.ACCEPTED);
+
+        assertThat(aquariumRepository.findByUuid(TANK_UUID)).isEmpty();
     }
 }

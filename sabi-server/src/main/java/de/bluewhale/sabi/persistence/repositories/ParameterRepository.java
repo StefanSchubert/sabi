@@ -9,6 +9,8 @@ import de.bluewhale.sabi.persistence.model.ParameterEntity;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Optional;
+
 /**
  * SpringDataRepository
  *
@@ -22,5 +24,10 @@ public interface ParameterRepository extends JpaRepository<ParameterEntity, Long
      * @return null if no detail Info available, or belonging Parameter infos.
      */
     ParameterEntity findByBelongingUnitIdEquals(@NotNull Integer pUnitId);
+
+    /**
+     * Sync (spec 008-native-ios-client): lookup by canonical UUIDv7 identity.
+     */
+    Optional<ParameterEntity> findByUuid(String uuid);
 
 }
