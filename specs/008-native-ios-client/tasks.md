@@ -136,14 +136,14 @@
 
 ### Tests for User Story 3 (written FIRST, must FAIL before implementation) ⚠️
 
-- [ ] T050 [P] [US3] Write unit tests in `sabi-ios/SabiAppTests/ConflictClassTests.swift`: C1 additive records auto-merge (no user interaction), C2 concurrent modification detected via revision mismatch, C3 delete-vs-edit detected; zero silent overwrites (FR-033…FR-037, SC-005)
-- [ ] T051 [P] [US3] Write unit tests in `sabi-ios/SabiAppTests/IdempotencyTests.swift`: re-sent push batches (same idempotency keys) produce no duplicates or side effects (FR-019/FR-029)
-- [ ] T052 [P] [US3] Write JUnit tests in `sabi-server/src/test/java/de/bluewhale/sabi/services/sync/PushServiceTest.java`: per-item status (accepted/conflict/rejected), idempotency-key replay returns stored result, revision mismatch → conflict with server version attached
+- [X] T050 [P] [US3] Write unit tests in `sabi-ios/SabiAppTests/ConflictClassTests.swift`: C1 additive records auto-merge (no user interaction), C2 concurrent modification detected via revision mismatch, C3 delete-vs-edit detected; zero silent overwrites (FR-033…FR-037, SC-005)
+- [X] T051 [P] [US3] Write unit tests in `sabi-ios/SabiAppTests/IdempotencyTests.swift`: re-sent push batches (same idempotency keys) produce no duplicates or side effects (FR-019/FR-029)
+- [X] T052 [P] [US3] Write JUnit tests in `sabi-server/src/test/java/de/bluewhale/sabi/services/sync/PushServiceTest.java`: per-item status (accepted/conflict/rejected), idempotency-key replay returns stored result, revision mismatch → conflict with server version attached
 
 ### Implementation for User Story 3
 
-- [ ] T053 [US3] Implement backend `POST /api/v1/sync/push` in `sabi-server/src/main/java/de/bluewhale/sabi/rest/controller/sync/SyncController.java` + `sabi-server/src/main/java/de/bluewhale/sabi/services/sync/PushService.java`: batch ≤ 200 items, per-item acknowledgement, revision comparison per contracts/sync-protocol.md §3.3, idempotency via `sync_idempotency` (FR-019/FR-021/FR-030)
-- [ ] T054 [US3] Implement backend tombstone handling in `sabi-server/src/main/java/de/bluewhale/sabi/services/sync/PushService.java`: delete push → `sync_tombstone` with `expires_at = deleted_at + retention` (configurable, default 180 days) + change-log entry `op=delete` (FR-027/FR-018, research R6)
+- [X] T053 [US3] Implement backend `POST /api/v1/sync/push` in `sabi-server/src/main/java/de/bluewhale/sabi/rest/controller/sync/SyncController.java` + `sabi-server/src/main/java/de/bluewhale/sabi/services/sync/PushService.java`: batch ≤ 200 items, per-item acknowledgement, revision comparison per contracts/sync-protocol.md §3.3, idempotency via `sync_idempotency` (FR-019/FR-021/FR-030)
+- [X] T054 [US3] Implement backend tombstone handling in `sabi-server/src/main/java/de/bluewhale/sabi/services/sync/PushService.java`: delete push → `sync_tombstone` with `expires_at = deleted_at + retention` (configurable, default 180 days) + change-log entry `op=delete` (FR-027/FR-018, research R6)
 - [ ] T055 [US3] Implement backend tombstone purge in `sabi-server/src/main/java/de/bluewhale/sabi/services/sync/TombstonePurgeService.java`: purge ONLY when `expires_at` passed AND every linked device's acknowledged checkpoint is past the tombstone's `seq` (ack-gated, research R6)
 - [ ] T056 [US3] Implement push engine in `sabi-ios/SabiApp/Sync/PushEngine.swift`: outbox consumer, batches ≤ 200 items, stable idempotency keys across retries, exponential backoff on network/5xx errors (contracts/sync-protocol.md §7)
 - [ ] T057 [US3] Implement conflict handler in `sabi-ios/SabiApp/Sync/ConflictHandler.swift`: C2/C3 results persisted to `sync_conflict` with both versions; open conflicts never block unrelated sync (FR-035/FR-036/FR-037)

@@ -57,4 +57,23 @@ public interface SyncChangeLogRepository extends JpaRepository<SyncChangeLogEnti
            "GROUP BY e.entityType")
     List<Object[]> findTotalPendingPerEntityType();
 
+    /**
+     * Current server revision of one entity for the owning user: MAX(revision) over its
+     * change-log rows, or {@code null} when the entity has no change yet (the push
+     * service treats that as revision 0, sync-protocol.md §3.3).
+     */
+    @Query("SELECT MAX(e.revision) FROM SyncChangeLogEntity e " +
+            "WHERE e.userId = :userId AND e.entityType = :entityType AND e.entityUuid = :entityUuid")
+    Integer findMaxRevision(@Param("userId") Long userId,
+                            @Param("entityType") String entityType,
+                            @Param("entityUuid") String entityUuid);
+
+    /**
+     * The newest change-log row of one entity for the owning user (highest revision,
+     * id as tie-break) — its payload is the server's current document, attached to
+     * {@code C2} conflict results (sync-protocol.md §4).
+     */
+    SyncChangeLogEntity findFirstByUserIdAndEntityTypeAndEntityUuidOrderByRevisionDescIdDesc(
+            Long userId, String entityType, String entityUuid);
+
 }

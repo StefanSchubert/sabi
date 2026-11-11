@@ -6,10 +6,13 @@
 package de.bluewhale.sabi.rest.controller.sync;
 
 import de.bluewhale.sabi.model.sync.SyncChangesResponseTo;
+import de.bluewhale.sabi.model.sync.SyncPushRequestTo;
+import de.bluewhale.sabi.model.sync.SyncPushResponseTo;
 import de.bluewhale.sabi.model.sync.SyncReferenceResponseTo;
 import de.bluewhale.sabi.model.sync.SyncSessionRequestTo;
 import de.bluewhale.sabi.model.sync.SyncSessionResponseTo;
 import de.bluewhale.sabi.services.sync.ChangePullService;
+import de.bluewhale.sabi.services.sync.PushService;
 import de.bluewhale.sabi.services.sync.ReferenceService;
 import de.bluewhale.sabi.services.sync.SyncApiException;
 import de.bluewhale.sabi.services.sync.SyncSessionService;
@@ -48,12 +51,16 @@ public class SyncController {
 
     private final ReferenceService referenceService;
 
+    private final PushService pushService;
+
     public SyncController(SyncSessionService syncSessionService,
                           ChangePullService changePullService,
-                          ReferenceService referenceService) {
+                          ReferenceService referenceService,
+                          PushService pushService) {
         this.syncSessionService = syncSessionService;
         this.changePullService = changePullService;
         this.referenceService = referenceService;
+        this.pushService = pushService;
     }
 
     /**
@@ -99,6 +106,32 @@ public class SyncController {
             }
             SyncChangesResponseTo response = changePullService.pullChanges(
                     principal.getName(), category, cursor, limit);
+            return ResponseEntity.ok(response);
+        } catch (SyncApiException e) {
+            return problemResponse(e);
+        }
+    }
+
+    /**
+     * Pushes local changes (contracts/sync-api.md, FR-019/FR-027/FR-029): up to 200 outbox
+     * entries per request. The server classifies each item as accepted (change applied,
+     * revision = max+1), conflict (C2 concurrent modification / C3 delete-vs-edit) or
+     * rejected — per-item, in batch order. Idempotent per item via {@code idempotencyKey}:
+     * a re-sent item replays the stored result; a key reused with a different payload is
+     * rejected (SYNC_IDEMPOTENCY_MISMATCH). The response cursor is the highest change-log
+     * sequence emitted by this push (0 when nothing was accepted).
+     */
+    @Operation(summary = "Push local changes (batch ≤ 200, per-item accepted/conflict/rejected, idempotent)")
+    @PostMapping(value = "/push", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> push(@Valid @RequestBody SyncPushRequestTo request, Principal principal) {
+        try {
+            if (principal == null || principal.getName() == null) {
+                // Unreachable while the security chain requires authentication for /api/**,
+                // but keep the contract's 401 behavior explicit and PII-free.
+                throw new SyncApiException(HttpStatus.UNAUTHORIZED, "SYNC_UNAUTHORIZED",
+                        "Authentication required");
+            }
+            SyncPushResponseTo response = pushService.push(principal.getName(), request);
             return ResponseEntity.ok(response);
         } catch (SyncApiException e) {
             return problemResponse(e);
