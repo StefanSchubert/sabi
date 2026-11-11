@@ -122,7 +122,7 @@
 - [X] T046 [US2] Implement initial sync engine in `sabi-ios/SabiApp/Sync/InitialSyncEngine.swift`: per-category download loop, progress reporting, resumable via `sync_checkpoint`, idempotent upsert by UUID (FR-011/FR-012)
 - [X] T047 [P] [US2] Implement initial-sync progress UI in `sabi-ios/SabiApp/Features/SyncStatus/`: per-category counts (e.g. "measurements: 4,200 / 10,000") + overall state "initial sync in progress" (FR-012)
 - [X] T048 [US2] Implement reference-data refresh: backend `GET /api/v1/sync/reference` in `SyncController.java` + client refresh comparing `server_revision` in `sabi-ios/SabiApp/Networking/SyncClient.swift` (FR-009, completes T032)
-- [ ] T049 [US2] Implement connectivity monitor in `sabi-ios/SabiApp/Networking/ConnectivityMonitor.swift`: reachability of the actual backend host (not generic network), IPv4/IPv6 dual-stack handling, no false "offline" states (FR-040)
+- [X] T049 [US2] Implement connectivity monitor in `sabi-ios/SabiApp/Networking/ConnectivityMonitor.swift`: reachability of the actual backend host (not generic network), IPv4/IPv6 dual-stack handling, no false "offline" states (FR-040)
 
 **Checkpoint**: US1 + US2 both work independently. Validate via quickstart.md Scenarios 2 + 9 (reachability part).
 
