@@ -5,6 +5,7 @@
 
 package de.bluewhale.sabi.persistence.model;
 
+import de.bluewhale.sabi.services.sync.DomainChangeObserver;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -25,6 +26,7 @@ import java.time.LocalDateTime;
                         "and t.user.id = :pUserID")})
 @Table(name = "measurement", schema = "sabi")
 @Entity
+@EntityListeners(DomainChangeObserver.class)
 @Data
 @EqualsAndHashCode(exclude = {"user", "aquarium"},callSuper = false)
 public class MeasurementEntity extends Auditable {

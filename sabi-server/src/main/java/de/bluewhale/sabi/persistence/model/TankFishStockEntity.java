@@ -5,6 +5,7 @@
 
 package de.bluewhale.sabi.persistence.model;
 
+import de.bluewhale.sabi.services.sync.DomainChangeObserver;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -30,6 +31,7 @@ import java.util.Set;
 })
 @Table(name = "fish", schema = "sabi")
 @Entity
+@EntityListeners(DomainChangeObserver.class)
 @SQLRestriction("deleted_at IS NULL")
 @Data
 @EqualsAndHashCode(exclude = {"user", "fishRoles"}, callSuper = false)

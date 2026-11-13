@@ -8,6 +8,7 @@ package de.bluewhale.sabi.persistence.model;
 import de.bluewhale.sabi.model.EcosystemType;
 import de.bluewhale.sabi.model.SizeUnit;
 import de.bluewhale.sabi.model.WaterType;
+import de.bluewhale.sabi.services.sync.DomainChangeObserver;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -22,6 +23,7 @@ import java.util.List;
                 query = "select a FROM AquariumEntity a where a.user.id = :pUserID")})
 @Table(name = "aquarium", schema = "sabi")
 @Entity
+@EntityListeners(DomainChangeObserver.class)
 @Data
 @EqualsAndHashCode(exclude={"user", "measurements"}, callSuper = false)
 public class AquariumEntity extends Auditable {
