@@ -13,27 +13,14 @@ import de.bluewhale.sabi.persistence.model.TankCoralStockEntity;
 import de.bluewhale.sabi.persistence.model.TankFishStockEntity;
 import de.bluewhale.sabi.persistence.model.TankInvertebrateStockEntity;
 import de.bluewhale.sabi.persistence.model.UserEntity;
-import de.bluewhale.sabi.persistence.repositories.AquariumRepository;
-import de.bluewhale.sabi.persistence.repositories.CoralCatalogueRepository;
-import de.bluewhale.sabi.persistence.repositories.FishCatalogueEntryRepository;
-import de.bluewhale.sabi.persistence.repositories.InvertebrateCatalogueRepository;
 import de.bluewhale.sabi.persistence.repositories.SyncChangeLogRepository;
-import de.bluewhale.sabi.persistence.repositories.UnitRepository;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.PostUpdate;
 import jakarta.persistence.PreRemove;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.ObjectNode;
 
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.util.Date;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
 
 /**
  * JPA lifecycle observer that records every domain write of the five sync categories into
@@ -77,8 +64,9 @@ import java.util.function.Function;
  * silent. The flush happens inside that window, so callbacks fire while the flag is active.
  *
  * <p><b>Payload</b>: the canonical document (data-model.md §1.2 field names) — the reverse of
- * {@link SyncDomainApplier}'s wire→entity mapping, with UUID references resolved from the
- * legacy numeric FKs. Deletes carry no payload (FR-027).
+ * {@link SyncDomainApplier}'s wire→entity mapping, built by {@link SyncPayloadBuilder} (shared
+ * with the T097 backfill) so UUID references are resolved from the legacy numeric FKs. Deletes
+ * carry no payload (FR-027).
  *
  * <p><b>Known gaps</b>: bulk {@code @Modifying} updates (e.g. the tank-removal fish
  * soft-delete) and DB-level FK cascades fire no JPA callbacks — those dependents disappear
@@ -98,9 +86,6 @@ public class DomainChangeObserver {
 
     /** Warns at most once when callbacks fire without a wired context (misconfiguration). */
     private static final AtomicBoolean UNWIRED_WARNED = new AtomicBoolean();
-
-    /** Canonical document serialization (data-model.md §1.2 field names). */
-    private static final JsonMapper JSON = new JsonMapper();
 
     /** JPA requires a no-arg constructor; the instance carries no state. */
     public DomainChangeObserver() {
@@ -162,7 +147,7 @@ public class DomainChangeObserver {
 
         Integer maxRevision = d.changeLogRepository.findMaxRevision(user.getId(), category, uuid);
         int revision = (maxRevision == null ? 0 : maxRevision) + 1;
-        String payload = op == SyncOp.DELETE ? null : buildPayload(entity, d);
+        String payload = op == SyncOp.DELETE ? null : d.payloadBuilder.payloadOf(entity);
         d.changeLogWriter.recordChangeDirect(user, category, uuid, op, revision, payload);
         log.info("Sync change recorded: category={}, entity_uuid={}, user_id={}, op={}, revision={}",
                 category, uuid, user.getId(), op.toValue(), revision);
@@ -171,141 +156,6 @@ public class DomainChangeObserver {
     private static void warnUnwired() {
         if (UNWIRED_WARNED.compareAndSet(false, true)) {
             log.warn("Sync change-log observer not wired; domain writes are not recorded");
-        }
-    }
-
-    // ── canonical payload (reverse of SyncDomainApplier) ───────────────────────
-
-    /**
-     * The canonical document (data-model.md §1.2 field names) for the entity — a
-     * webclient-originated change round-trips to the app with the same field names an app
-     * push uses. UUID references are resolved from the legacy numeric FKs; absent
-     * references are omitted (the applier and the client treat absent as null).
-     */
-    private static String buildPayload(Object entity, Dependencies d) {
-        ObjectNode root = JSON.createObjectNode();
-        if (entity instanceof AquariumEntity e) {
-            mapTank(e, root);
-        } else if (entity instanceof TankFishStockEntity e) {
-            mapFish(e, root, d);
-        } else if (entity instanceof TankCoralStockEntity e) {
-            mapCoral(e, root, d);
-        } else if (entity instanceof TankInvertebrateStockEntity e) {
-            mapInvertebrate(e, root, d);
-        } else if (entity instanceof MeasurementEntity e) {
-            mapMeasurement(e, root, d);
-        } else {
-            throw new IllegalStateException("Unsupported sync entity: " + entity.getClass().getName());
-        }
-        return JSON.writeValueAsString(root);
-    }
-
-    private static void mapTank(AquariumEntity e, ObjectNode root) {
-        if (e.getDescription() != null) {
-            root.put("name", e.getDescription());
-        }
-        if (e.getSize() != null) {
-            root.put("volume", e.getSize().longValue());
-        }
-        if (e.getSizeUnit() != null) {
-            root.put("sizeUnit", e.getSizeUnit().name());
-        }
-        if (e.getWaterType() != null) {
-            root.put("waterType", e.getWaterType().name());
-        }
-        root.put("active", Boolean.TRUE.equals(e.getActive()) ? 1L : 0L);
-        putDate(root, "inceptionDate", e.getInceptionDate());
-        if (e.getEcosystemType() != null) {
-            root.put("ecosystemType", e.getEcosystemType().name());
-        }
-    }
-
-    private static void mapFish(TankFishStockEntity e, ObjectNode root, Dependencies d) {
-        putUuid(root, "tankId", uuidOf(e.getAquariumId(), d.aquariumRepository::findById));
-        putUuid(root, "catalogueRef", uuidOf(e.getFishCatalogueId(), d.fishCatalogueEntryRepository::findById));
-        if (e.getCommonName() != null) {
-            root.put("role", e.getCommonName());
-        }
-        if (e.getAddedOn() != null) {
-            root.put("inceptionDate", e.getAddedOn().toString());
-        }
-        putDeparture(root, e.getExodusOn(), e.getDepartureNote());
-    }
-
-    private static void mapCoral(TankCoralStockEntity e, ObjectNode root, Dependencies d) {
-        putUuid(root, "tankId", uuidOf(e.getAquariumId(), d.aquariumRepository::findById));
-        putUuid(root, "catalogueRef", uuidOf(e.getCoralCatalogueId(), d.coralCatalogueRepository::findById));
-        putDeparture(root, e.getDepartedOn(), e.getDepartureNote());
-    }
-
-    private static void mapInvertebrate(TankInvertebrateStockEntity e, ObjectNode root, Dependencies d) {
-        putUuid(root, "tankId", uuidOf(e.getAquariumId(), d.aquariumRepository::findById));
-        putUuid(root, "catalogueRef",
-                uuidOf(e.getInvertebrateCatalogueId(), d.invertebrateCatalogueRepository::findById));
-        if (e.getEcologicalRoles() != null && !e.getEcologicalRoles().isEmpty()) {
-            ArrayNode roles = root.putArray("ecologicalRole");
-            for (String role : e.getEcologicalRoles()) {
-                roles.add(role);
-            }
-        }
-        putDeparture(root, e.getDepartedOn(), e.getDepartureNote());
-    }
-
-    private static void mapMeasurement(MeasurementEntity e, ObjectNode root, Dependencies d) {
-        if (e.getAquarium() != null) {
-            putUuid(root, "tankId", uuidOf(e.getAquarium().getId(), d.aquariumRepository::findById));
-        }
-        putUuid(root, "unitRef", uuidOf(e.getUnitId(), d.unitRepository::findById));
-        // The legacy measurement has no parameter column — the canonical field is
-        // non-optional, so it carries the empty reference (the applier resolves the unit
-        // via unitRef first anyway).
-        root.put("parameterRef", "");
-        root.put("value", (double) e.getMeasuredValue());
-        if (e.getMeasuredOn() != null) {
-            root.put("measuredAt", e.getMeasuredOn().toString());
-        }
-    }
-
-    private static String uuidOf(Optional<? extends Auditable> found) {
-        return found.map(Auditable::getUuid).orElse(null);
-    }
-
-    /** Resolves the UUID of a nullable FK reference — absent references stay absent. */
-    private static <T> String uuidOf(T fk, Function<T, Optional<? extends Auditable>> lookup) {
-        return fk == null ? null : uuidOf(lookup.apply(fk));
-    }
-
-    private static void putUuid(ObjectNode root, String field, String uuid) {
-        if (uuid != null && !uuid.isBlank()) {
-            root.put(field, uuid);
-        }
-    }
-
-    /** ISO-8601 calendar date ("2024-05-01") — the applier parses it with LocalDate.parse. */
-    private static void putDate(ObjectNode root, String field, Date value) {
-        if (value != null) {
-            // The driver materializes DATE columns as midnight in the JVM default zone; round
-            // through that zone so the calendar day is preserved.
-            root.put(field, value.toInstant().atZone(ZoneId.systemDefault()).toLocalDate().toString());
-        }
-    }
-
-    /**
-     * Canonical departure record {@code {"date": ..., "note": ...}} (the
-     * CoralInput/InvertebrateInput.departureRecordJSON shape); omitted while the animal
-     * is present. The legacy {@code departure_reason} has no canonical counterpart and is
-     * not propagated.
-     */
-    private static void putDeparture(ObjectNode root, LocalDate date, String note) {
-        if (date == null && (note == null || note.isBlank())) {
-            return;
-        }
-        ObjectNode record = root.putObject("departureRecord");
-        if (date != null) {
-            record.put("date", date.toString());
-        }
-        if (note != null && !note.isBlank()) {
-            record.put("note", note);
         }
     }
 
@@ -367,11 +217,7 @@ public class DomainChangeObserver {
             SyncChangeLogSuppression suppression,
             ChangeLogWriter changeLogWriter,
             SyncChangeLogRepository changeLogRepository,
-            AquariumRepository aquariumRepository,
-            UnitRepository unitRepository,
-            FishCatalogueEntryRepository fishCatalogueEntryRepository,
-            CoralCatalogueRepository coralCatalogueRepository,
-            InvertebrateCatalogueRepository invertebrateCatalogueRepository) {
+            SyncPayloadBuilder payloadBuilder) {
     }
 
     /**
@@ -385,14 +231,9 @@ public class DomainChangeObserver {
         public Wiring(SyncChangeLogSuppression suppression,
                       ChangeLogWriter changeLogWriter,
                       SyncChangeLogRepository changeLogRepository,
-                      AquariumRepository aquariumRepository,
-                      UnitRepository unitRepository,
-                      FishCatalogueEntryRepository fishCatalogueEntryRepository,
-                      CoralCatalogueRepository coralCatalogueRepository,
-                      InvertebrateCatalogueRepository invertebrateCatalogueRepository) {
+                      SyncPayloadBuilder payloadBuilder) {
             dependencies = new Dependencies(suppression, changeLogWriter, changeLogRepository,
-                    aquariumRepository, unitRepository, fishCatalogueEntryRepository,
-                    coralCatalogueRepository, invertebrateCatalogueRepository);
+                    payloadBuilder);
         }
     }
 

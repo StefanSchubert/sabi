@@ -57,16 +57,20 @@ public class SyncSessionService {
 
     private final SyncMetrics syncMetrics;
 
+    private final ChangeLogBackfillService backfillService;
+
     public SyncSessionService(UserRepository userRepository,
                               SyncChangeLogRepository changeLogRepository,
                               SyncDeviceLinkRepository deviceLinkRepository,
                               SyncDeviceCheckpointRepository checkpointRepository,
-                              SyncMetrics syncMetrics) {
+                              SyncMetrics syncMetrics,
+                              ChangeLogBackfillService backfillService) {
         this.userRepository = userRepository;
         this.changeLogRepository = changeLogRepository;
         this.deviceLinkRepository = deviceLinkRepository;
         this.checkpointRepository = checkpointRepository;
         this.syncMetrics = syncMetrics;
+        this.backfillService = backfillService;
     }
 
     /**
@@ -112,6 +116,11 @@ public class SyncSessionService {
 
         ProtocolVersion negotiated = negotiate(request.getSupportedProtocolVersions());
         upsertDeviceLink(user.getId(), request.getDeviceId(), negotiated);
+
+        // Legacy-state backfill (T097): domain rows without change-log coverage get an
+        // op=create entry before the cursors/backlog are computed, so this session already
+        // sees them. Joins this transaction; idempotent (0 on subsequent sessions).
+        backfillService.backfillForUser(user);
 
         Map<String, Long> backlog = new LinkedHashMap<>();
         SyncSessionResponseTo response = new SyncSessionResponseTo();
