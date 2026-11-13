@@ -52,3 +52,13 @@ protocol SyncPuller: Sendable {
     /// (contracts/sync-api.md: cursor = last acknowledged seq, strict `>`).
     func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage
 }
+
+/// Abstraction over the push endpoint (T056) — same seam as `SyncPuller`:
+/// `PushEngine` stays HTTP-free, tests script the server. The production
+/// adapter bridges `SyncClient.push(session:deviceId:items:)` (T059 wires it
+/// into the sync state machine).
+protocol SyncPusher: Sendable {
+    /// Pushes one batch (≤ 200 items, contract §8). Transport failures throw
+    /// (`SyncError.transport`); per-item outcomes arrive in `results`.
+    func push(deviceId: String, items: [SyncPushItem]) async throws -> SyncPushOutcome
+}
