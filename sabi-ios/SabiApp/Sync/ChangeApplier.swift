@@ -110,6 +110,32 @@ struct ChangeApplier: Sendable {
         return count > 0
     }
 
+    // MARK: - Resolved-conflict application (T058)
+
+    /// Applies a RESOLVED document — the user explicitly decided, so the R5
+    /// revision guard and the unresolved-edit block do NOT apply: unconditional
+    /// upsert at the given revision (keeps a single stable UUID, spec A5).
+    /// Used by `ConflictResolver` for keep_remote, merge_fields and the
+    /// keep_local row restore. Must run inside the caller's transaction.
+    func applyResolvedDocument(
+        _ payload: Data, entityUuid: String, revision: Int64, to category: String, in database: Database
+    ) throws {
+        try upsertDocument(payload, entityUuid: entityUuid, revision: revision, to: category, in: database)
+    }
+
+    /// Applies a RESOLVED deletion — tombstones the row unconditionally and
+    /// adopts the server revision, so the local state matches the server's
+    /// tombstone exactly (a later remote change at revision + 1 still applies).
+    /// A delete of an absent row is a no-op. Must run inside the caller's transaction.
+    func applyResolvedDeletion(
+        of entityUuid: String, revision: Int64, to category: String, in database: Database
+    ) throws {
+        guard try localRevision(of: category, entityUuid: entityUuid, in: database) != nil else { return }
+        try database.execute(
+            sql: "UPDATE \(category) SET deleted = 1, revision = ?, local_updated_at = ? WHERE id = ?",
+            arguments: [revision, ISO8601Timestamp.now(), entityUuid])
+    }
+
     // MARK: - Payload mapping (camelCase → snake_case, FR-013)
 
     /// Upserts a full entity snapshot: payload keys (camelCase) map to the table's
@@ -117,12 +143,20 @@ struct ChangeApplier: Sendable {
     /// column set is engine-managed, never taken from the payload (R5). `deleted`
     /// resets to 0 — a newer remote change legitimately resurrects (US3).
     private func upsert(_ change: SyncChange, to category: String, in database: Database) throws {
-        guard let payload = change.payload else { return }   // defensive: nothing to apply
+        try upsertDocument(
+            change.payload, entityUuid: change.entityUuid, revision: change.revision,
+            to: category, in: database)
+    }
+
+    private func upsertDocument(
+        _ payload: Data?, entityUuid: String, revision: Int64, to category: String, in database: Database
+    ) throws {
+        guard let payload else { return }   // defensive: nothing to apply
 
         let tableColumns = Set(try database.columns(in: category).map(\.name))
         var columns = ["id", "revision", "deleted", "local_updated_at"]
         var values: [any DatabaseValueConvertible] = [
-            change.entityUuid, change.revision, 0, ISO8601Timestamp.now()]
+            entityUuid, revision, 0, ISO8601Timestamp.now()]
 
         if let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any] {
             for (key, rawValue) in object where key != "uuid" {

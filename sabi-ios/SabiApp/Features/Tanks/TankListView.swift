@@ -28,24 +28,36 @@ struct SyncPendingBadge: View {
 /// Tank list (US1 AS1/AS4): all local tanks, create entry point, pending badge.
 struct TankListView: View {
 
+    /// Navigation targets of the tank list (US1 + T058 conflicts entry point).
+    enum Route: Hashable {
+        case tank(String)
+        case conflicts
+    }
+
     @Environment(AppEnvironment.self) private var env
 
     @State private var tanks: [Tank] = []
     @State private var pendingCount: Int = 0
+    @State private var conflictCount: Int = 0
     @State private var showingCreateForm = false
     @State private var showingAccount = false
 
     var body: some View {
         List {
             ForEach(tanks) { tank in
-                NavigationLink(value: tank.id) {
+                NavigationLink(value: Route.tank(tank.id)) {
                     Text(tank.name)
                 }
                 .accessibilityIdentifier("tankList.row.\(tank.id)")
             }
         }
-        .navigationDestination(for: String.self) { tankId in
-            TankDetailView(tankId: tankId)
+        .navigationDestination(for: Route.self) { route in
+            switch route {
+            case .tank(let tankId):
+                TankDetailView(tankId: tankId)
+            case .conflicts:
+                ConflictListView()
+            }
         }
         .navigationTitle(String(localized: "tanks.title"))
         .toolbar {
@@ -55,6 +67,13 @@ struct TankListView: View {
             // disappears from the accessibility tree).
             ToolbarItemGroup(placement: .topBarTrailing) {
                 SyncPendingBadge(count: pendingCount)
+                ConflictCountBadge(count: conflictCount)
+                NavigationLink(value: Route.conflicts) {
+                    Label(
+                        String(localized: "conflicts.title"),
+                        systemImage: "exclamationmark.bubble")
+                }
+                .accessibilityIdentifier("tankList.conflicts")
                 Button {
                     showingAccount = true
                 } label: {
@@ -84,5 +103,25 @@ struct TankListView: View {
         guard let db = env.db else { return }
         tanks = (try? TankRepository(db: db).fetchAll()) ?? []
         pendingCount = (try? OutboxWriter(db: db).pendingCount()) ?? 0
+        conflictCount = (try? ConflictResolver(db: db).openConflicts().count) ?? 0
+    }
+}
+
+/// The open-conflict badge on the toolbar entry point (T058): hidden at 0.
+/// White on #b91c1c (red-700) is 5.9:1 — WCAG AA for normal text; the red
+/// signals "needs attention" (unlike the blue pending badge).
+struct ConflictCountBadge: View {
+    let count: Int
+
+    var body: some View {
+        if count > 0 {
+            Text("\(count)")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(Color(red: 185/255, green: 28/255, blue: 28/255)))
+                .accessibilityIdentifier("conflicts.badge")
+        }
     }
 }

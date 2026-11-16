@@ -176,3 +176,26 @@
 "syncStatus.category.maintenance" = "Maintenance";
 "syncStatus.category.plague_record" = "Plagues";
 "syncStatus.category.treatment" = "Treatments";
+
+/* Sync conflicts (T058) */
+"conflicts.title" = "Conflicts";
+"conflicts.empty" = "No unresolved conflicts";
+"conflicts.notFound" = "Conflict no longer exists";
+"conflicts.class.c1" = "Additive change";
+"conflicts.class.c2" = "Concurrent modification";
+"conflicts.class.c3" = "Delete vs. edit";
+"conflicts.localVersion" = "Your version";
+"conflicts.serverVersion" = "Server version";
+"conflicts.deletedOnServer" = "Deleted on the server";
+"conflicts.deletedAt" = "Deleted at";
+"conflicts.deletedLocally" = "Deleted locally";
+"conflicts.c2.identical" = "Both versions are identical.";
+"conflicts.field.local" = "Your value";
+"conflicts.field.server" = "Server value";
+"conflicts.keepLocal" = "Keep my version";
+"conflicts.keepRemote" = "Keep server version";
+"conflicts.acceptDeletion" = "Accept deletion";
+"conflicts.keepDeletion" = "Keep my deletion";
+"conflicts.useServerVersion" = "Use server version";
+"conflicts.applySelection" = "Apply selection";
+"conflicts.resolve" = "Resolve";
