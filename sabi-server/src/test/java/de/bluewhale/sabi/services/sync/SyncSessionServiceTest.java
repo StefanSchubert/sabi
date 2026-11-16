@@ -257,6 +257,14 @@ public class SyncSessionServiceTest implements TestContainerVersions {
     @Test
     void sessionMetricsAreRecorded() {
         UserEntity user = createTestUser("sync-metrics@example.com");
+
+        // Baseline first: the gauge is server-wide per category (T018) and the legacy rows
+        // backfilled by the V1_9_0_4 migration (seeded test data) already count as pending —
+        // so assert the delta caused by this test's changes, not an absolute value.
+        syncSessionService.startSession(user.getEmail(), sessionRequest("device-metrics", "1.0"));
+        double baseline = meterRegistry.get("sabi_sync_pending_backlog")
+                .tag("category", "tank").gauge().value();
+
         change(user, "tank", "create", 1);
         change(user, "tank", "update", 2);
 
@@ -267,10 +275,10 @@ public class SyncSessionServiceTest implements TestContainerVersions {
                 .tag("outcome", "success").timer();
         assertThat(timer.count()).isGreaterThanOrEqualTo(1);
 
-        // Backlog gauge per category: both tank changes are un-acked.
+        // Backlog gauge per category: both tank changes are un-acked → +2 over baseline.
         Gauge backlog = meterRegistry.get("sabi_sync_pending_backlog")
                 .tag("category", "tank").gauge();
-        assertThat(backlog.value()).isEqualTo(2.0);
+        assertThat(backlog.value()).isEqualTo(baseline + 2.0);
 
         // Failure path: 426 increments the failure counter with the problem code.
         assertThatThrownBy(() -> syncSessionService.startSession(

@@ -228,7 +228,9 @@ public class ChangeLogWriterTest implements TestContainerVersions {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("op");
 
-        assertThat(changeLogRepository.count()).isZero();
+        // Scoped to the test user: the change log already contains legacy rows backfilled
+        // by the V1_9_0_4 migration (seeded test data of earlier migrations).
+        assertThat(changeLogRepository.countByUserId(user.getId())).isZero();
     }
 
     @Test

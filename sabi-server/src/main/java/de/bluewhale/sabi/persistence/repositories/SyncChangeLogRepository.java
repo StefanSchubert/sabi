@@ -37,6 +37,11 @@ public interface SyncChangeLogRepository extends JpaRepository<SyncChangeLogEnti
     long countByUserIdAndEntityTypeAndIdGreaterThan(Long userId, String entityType, Long id);
 
     /**
+     * Total change-log rows of one user across all categories.
+     */
+    long countByUserId(Long userId);
+
+    /**
      * Paged pull (contracts/sync-api.md, GET /changes): changes of one category for one
      * user strictly after {@code id}, in ascending id (= seq) order, limited by the page.
      * The caller requests {@code limit + 1} rows to detect whether a next page exists.
