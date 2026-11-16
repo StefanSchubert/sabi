@@ -292,6 +292,53 @@ public class PushServiceTest implements TestContainerVersions {
     }
 
     @Test
+    void updateAgainstTombstoneWithMatchingBaseIsResurrection() {
+        UserEntity user = createTestUser("push-resurrect@example.com");
+        seedChange(user, "tank", TANK_UUID, SyncOp.CREATE, 1, TANK_DOC);
+        seedChange(user, "tank", TANK_UUID, SyncOp.DELETE, 2, null);
+        seedTombstone(user, "tank", TANK_UUID);
+
+        // The client resolved the C3 with keep_local and re-pushes its document based
+        // on the tombstone revision (base == current) — explicit resurrection (T100).
+        SyncPushResponseTo response = push(user,
+                item("key-res", "tank", SyncOp.UPDATE, TANK_UUID, 2, TANK_DOC_V2));
+
+        SyncPushResultTo r = result(response, 0);
+        assertThat(r.getStatus()).isEqualTo(SyncPushStatus.ACCEPTED);
+        assertThat(r.getServerRevision()).isEqualTo(3L);
+
+        // The change log records the resurrection as an update at revision 3.
+        assertThat(changeLogCount(user, "tank", TANK_UUID)).isEqualTo(3);
+        assertThat(changeLogPayload(user, "tank", TANK_UUID)).contains("Reef Tank 2.0");
+        // The tombstone is removed — the entity is live again on the server.
+        assertThat(tombstoneExists(user, "tank", TANK_UUID)).isZero();
+        // The domain row is re-materialized (upsert) from the resurrected document.
+        AquariumEntity tank = aquariumRepository.findByUuid(TANK_UUID).orElse(null);
+        assertThat(tank).isNotNull();
+        assertThat(tank.getDescription()).isEqualTo("Reef Tank 2.0");
+        assertThat(tank.getSize()).isEqualTo(300);
+    }
+
+    @Test
+    void deleteAgainstTombstoneIsIdempotentNoOp() {
+        UserEntity user = createTestUser("push-delnoop@example.com");
+        seedChange(user, "tank", TANK_UUID, SyncOp.CREATE, 1, TANK_DOC);
+        seedChange(user, "tank", TANK_UUID, SyncOp.DELETE, 2, null);
+        seedTombstone(user, "tank", TANK_UUID);
+
+        SyncPushResponseTo response = push(user,
+                item("key-dn", "tank", SyncOp.DELETE, TANK_UUID, 2, null));
+
+        SyncPushResultTo r = result(response, 0);
+        assertThat(r.getStatus()).isEqualTo(SyncPushStatus.ACCEPTED);
+        // No new revision — the delete is already reflected on the server.
+        assertThat(r.getServerRevision()).isEqualTo(2L);
+        assertThat(r.getSeq()).isNull();
+        assertThat(changeLogCount(user, "tank", TANK_UUID)).isEqualTo(2);   // nothing re-recorded
+        assertThat(tombstoneExists(user, "tank", TANK_UUID)).isEqualTo(1);  // tombstone intact
+    }
+
+    @Test
     void updateAgainstTombstoneDetectedAsC3() {
         UserEntity user = createTestUser("push-c3-edit@example.com");
         seedChange(user, "tank", TANK_UUID, SyncOp.CREATE, 1, TANK_DOC);

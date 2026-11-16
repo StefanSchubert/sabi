@@ -214,8 +214,12 @@ public class PushService {
 
     /**
      * update: unknown entity → SYNC_UNKNOWN_ENTITY; baseRevision ahead of the server →
-     * SYNC_BASE_REVISION_IN_FUTURE; tombstone → C3 (serverTombstone); baseRevision behind
-     * the live revision → C2 (server document); otherwise applied at revision N+1.
+     * SYNC_BASE_REVISION_IN_FUTURE; tombstone with a MATCHING baseRevision → explicit
+     * resurrection (the client resolved delete-vs-edit with keep_local and re-pushes its
+     * document based on the deletion — the tombstone is removed and the change accepted
+     * at revision N+1); tombstone with an older baseRevision → C3 (serverTombstone, the
+     * delete lost the race); baseRevision behind the live revision → C2 (server document);
+     * otherwise applied at revision N+1.
      */
     private SyncPushResultTo processUpdate(UserEntity user, SyncPushItemTo item, int current,
                                            SyncTombstoneEntity tombstone) {
@@ -227,6 +231,21 @@ public class PushService {
                     "baseRevision is ahead of the server revision");
         }
         if (tombstone != null) {
+            if (item.getBaseRevision() == current) {
+                // Explicit resurrection (US3 Scenario 5): the client saw the deletion and
+                // deliberately re-pushes its document based on the tombstone revision.
+                // Remove the tombstone and accept at N+1; SyncDomainApplier re-materializes
+                // the domain row (upsert) in processItem. baseRevision < current below
+                // stays C3 — that client never saw the deletion (delete lost the race).
+                if (item.getPayload() == null) {
+                    return rejected(item, "SYNC_INVALID_PAYLOAD", "update requires a payload");
+                }
+                tombstoneRepository.delete(tombstone);
+                int next = current + 1;
+                long seq = changeLogWriter.recordChange(user, item.getCategory(), item.getEntityUuid(),
+                        SyncOp.UPDATE, next, payloadJson(item));
+                return acceptedAndStored(user, item, next, seq);
+            }
             // Editing an entity that was deleted on the server — delete-vs-edit.
             return conflict(item, SyncConflictClass.C3, current, null, tombstoneMetadata(tombstone));
         }
