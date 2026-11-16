@@ -118,7 +118,7 @@ final class SyncProgressViewModelTests: XCTestCase {
         XCTAssertFalse(partial.isComplete)
 
         // Release the gate — the run completes with the full count.
-        puller.release()
+        await puller.release()
         try await waitUntil { model.state == .completed }
         let final = try XCTUnwrap(model.categories.first { $0.category == "tank" })
         XCTAssertEqual(final.applied, 4)
@@ -144,7 +144,7 @@ final class SyncProgressViewModelTests: XCTestCase {
         // A second start (e.g. user re-tapping) must not restart or reset the run.
         model.start(categories: ["measurement"], totals: ["measurement": 99])
 
-        puller.release()
+        await puller.release()
         try await waitUntil { model.state == .completed }
 
         // Only the first run's category exists — the ignored start had no effect.
@@ -177,7 +177,7 @@ final class SyncProgressViewModelTests: XCTestCase {
             self.changes = changes
         }
 
-        func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage {
+        func pullChanges(category: String, cursor: Int64, limit: Int?) async throws -> SyncPullPage {
             let pageLimit = limit ?? 500
             let remaining = (changes[category] ?? []).filter { $0.seq > cursor }
             let page = Array(remaining.prefix(pageLimit))
@@ -193,13 +193,15 @@ final class SyncProgressViewModelTests: XCTestCase {
     /// The gate is created on the puller side at the moment it engages, so a test
     /// can observe the mid-run state and then unblock deterministically (the gate
     /// is one-shot: after `release()` no further pull blocks).
-    private final class GatedPuller: SyncPuller, @unchecked Sendable {
+    /// `actor`: the seam is async (T059) — NSLock/DispatchSemaphore are not
+    /// available in async contexts, so the gate is an `AsyncStream` that
+    /// `release()` finishes.
+    private actor GatedPuller: SyncPuller {
         private let changes: [String: [SyncChange]]
         private let blockAfterCall: Int
-        private let lock = NSLock()
         private var completedCalls = 0
         private var released = false
-        private var gate: DispatchSemaphore?
+        private var gate: AsyncStream<Void>.Continuation?
 
         init(changes: [String: [SyncChange]], blockAfterCall: Int) {
             self.changes = changes
@@ -207,26 +209,20 @@ final class SyncProgressViewModelTests: XCTestCase {
         }
 
         func release() {
-            lock.lock()
             released = true
-            let gate = self.gate ?? DispatchSemaphore(value: 0)
-            self.gate = gate
-            lock.unlock()
-            gate.signal()
+            let gate = self.gate
+            self.gate = nil
+            gate?.yield(())
+            gate?.finish()
         }
 
-        func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage {
-            lock.lock()
-            let shouldGate = !released && completedCalls >= blockAfterCall
-            if shouldGate {
-                let gate = self.gate ?? DispatchSemaphore(value: 0)
-                self.gate = gate
-                lock.unlock()
-                gate.wait()   // blocks the background executor, never the main actor
-                lock.lock()
+        func pullChanges(category: String, cursor: Int64, limit: Int?) async throws -> SyncPullPage {
+            if !released && completedCalls >= blockAfterCall {
+                let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
+                gate = continuation
+                for await _ in stream { break }   // suspended until release()
             }
             completedCalls += 1
-            lock.unlock()
 
             let pageLimit = limit ?? 500
             let remaining = (changes[category] ?? []).filter { $0.seq > cursor }
@@ -241,7 +237,7 @@ final class SyncProgressViewModelTests: XCTestCase {
 
     /// Always throws — simulates a network failure on the first pull.
     private struct FailingPuller: SyncPuller {
-        func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage {
+        func pullChanges(category: String, cursor: Int64, limit: Int?) async throws -> SyncPullPage {
             throw TestTimeout()
         }
     }
@@ -255,7 +251,7 @@ final class SyncProgressViewModelTests: XCTestCase {
             self.changes = changes
         }
 
-        func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage {
+        func pullChanges(category: String, cursor: Int64, limit: Int?) async throws -> SyncPullPage {
             if !failed {
                 failed = true
                 throw TestTimeout()

@@ -50,7 +50,9 @@ struct SyncProgress: Sendable, Equatable {
 protocol SyncPuller: Sendable {
     /// Pulls one page of changes for `category` strictly after `cursor`
     /// (contracts/sync-api.md: cursor = last acknowledged seq, strict `>`).
-    func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage
+    /// `async`: the production bridge is URLSession (T059) — a sync seam
+    /// could not express it.
+    func pullChanges(category: String, cursor: Int64, limit: Int?) async throws -> SyncPullPage
 }
 
 /// Abstraction over the push endpoint (T056) — same seam as `SyncPuller`:

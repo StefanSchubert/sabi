@@ -41,9 +41,9 @@ struct InitialSyncEngine {
         categories: [String],
         totals: [String: Int64] = [:],
         onProgress: ((SyncProgress) -> Void)? = nil
-    ) throws {
+    ) async throws {
         for category in categories {
-            try runCategory(category, total: totals[category] ?? 0, onProgress: onProgress)
+            try await runCategory(category, total: totals[category] ?? 0, onProgress: onProgress)
         }
     }
 
@@ -53,11 +53,11 @@ struct InitialSyncEngine {
         _ category: String,
         total: Int64,
         onProgress: ((SyncProgress) -> Void)?
-    ) throws {
+    ) async throws {
         var cursor = try readCheckpoint(category)
         var applied: Int64 = 0
         while true {
-            let page = try puller.pullChanges(category: category, cursor: cursor, limit: pageLimit)
+            let page = try await puller.pullChanges(category: category, cursor: cursor, limit: pageLimit)
             applied += Int64(try applyPage(page, to: category))
             cursor = page.nextCursor
             onProgress?(SyncProgress(

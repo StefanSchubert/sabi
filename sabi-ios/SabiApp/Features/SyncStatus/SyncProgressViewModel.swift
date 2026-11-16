@@ -62,7 +62,7 @@ final class SyncProgressViewModel {
 
             Task.detached { [engine] in
                 do {
-                    try engine.run(categories: categories, totals: totals) { progress in
+                    try await engine.run(categories: categories, totals: totals) { progress in
                         continuation.yield(.progress(progress))
                     }
                     continuation.yield(.finished)

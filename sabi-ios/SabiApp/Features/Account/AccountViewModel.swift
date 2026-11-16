@@ -31,6 +31,12 @@ final class AccountViewModel {
     /// Whether a credential set is stored (signed in).
     var isSignedIn: Bool { state != .signedOut }
 
+    /// The token manager as a Sendable value (T059) — the sync engine's token
+    /// provider captures it so each cycle resolves/renews the Bearer token
+    /// (FR-047). A struct copy shares the same Keychain-backed store, so it
+    /// always sees sign-ins and renewals made through this view model.
+    var tokenManagerValue: TokenManager { tokenManager }
+
     /// Signs in with the existing Sabi account (FR-010). On success the
     /// credential set is persisted to the Keychain and state refreshed; on
     /// failure nothing is stored (FR-014). Throws `SignInError`.

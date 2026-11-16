@@ -22,8 +22,8 @@ import GRDB
 /// struct SyncChange   { seq: Int64, op: String, entityUuid: String, revision: Int64, payload: Data? }
 /// struct SyncPullPage { category: String, changes: [SyncChange], nextCursor: Int64, complete: Bool }
 /// struct SyncProgress { category: String, applied: Int64, total: Int64, isComplete: Bool }
-/// protocol SyncPuller { func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage }
-/// InitialSyncEngine(puller:db:pageLimit: = 500).run(categories:totals:onProgress:) throws
+/// protocol SyncPuller { func pullChanges(category: String, cursor: Int64, limit: Int?) async throws -> SyncPullPage }
+/// InitialSyncEngine(puller:db:pageLimit: = 500).run(categories:totals:onProgress:) async throws
 /// ```
 final class InitialSyncResumeTests: XCTestCase {
 
@@ -137,7 +137,7 @@ final class InitialSyncResumeTests: XCTestCase {
             self.failAfterSuccessfulCalls = failAfterSuccessfulCalls
         }
 
-        func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage {
+        func pullChanges(category: String, cursor: Int64, limit: Int?) async throws -> SyncPullPage {
             calls.append(Call(category: category, cursor: cursor))
             if let failAfter = failAfterSuccessfulCalls, successfulCalls >= failAfter {
                 throw ScriptedPullError.network
@@ -160,14 +160,14 @@ final class InitialSyncResumeTests: XCTestCase {
     private struct FixedPagePuller: SyncPuller {
         private let page: SyncPullPage
         init(page: SyncPullPage) { self.page = page }
-        func pullChanges(category: String, cursor: Int64, limit: Int?) throws -> SyncPullPage { page }
+        func pullChanges(category: String, cursor: Int64, limit: Int?) async throws -> SyncPullPage { page }
     }
 
     // MARK: - Happy path
 
-    func testHappyPathAppliesAllCategoriesInDependencyOrder() throws {
+    func testHappyPathAppliesAllCategoriesInDependencyOrder() async throws {
         let puller = ScriptedPuller(changes: serverChanges)
-        try InitialSyncEngine(puller: puller, db: db, pageLimit: 2)
+        try await InitialSyncEngine(puller: puller, db: db, pageLimit: 2)
             .run(categories: ["tank", "measurement"], totals: totals)
 
         // All rows applied, FKs intact (tanks before measurements).
@@ -200,12 +200,15 @@ final class InitialSyncResumeTests: XCTestCase {
 
     // MARK: - Interruption & resume (FR-012, SC-003)
 
-    func testInterruptedRunResumesFromCheckpointWithoutReDownload() throws {
+    func testInterruptedRunResumesFromCheckpointWithoutReDownload() async throws {
         // Run 1: the network dies after 3 successful pulls — tanks complete, first
         // measurement page applied, second in flight.
         let puller1 = ScriptedPuller(changes: serverChanges, failAfterSuccessfulCalls: 3)
         let engine = InitialSyncEngine(puller: puller1, db: db, pageLimit: 2)
-        XCTAssertThrowsError(try engine.run(categories: ["tank", "measurement"], totals: totals)) { error in
+        do {
+            try await engine.run(categories: ["tank", "measurement"], totals: totals)
+            XCTFail("expected the puller's network error to propagate")
+        } catch {
             XCTAssertEqual(error as? ScriptedPullError, .network)   // puller's error propagates
         }
 
@@ -218,7 +221,7 @@ final class InitialSyncResumeTests: XCTestCase {
         // Run 2 (network recovered): resumes from the checkpoints — completed parts
         // are NOT re-downloaded.
         let puller2 = ScriptedPuller(changes: serverChanges)
-        try InitialSyncEngine(puller: puller2, db: db, pageLimit: 2)
+        try await InitialSyncEngine(puller: puller2, db: db, pageLimit: 2)
             .run(categories: ["tank", "measurement"], totals: totals)
 
         XCTAssertEqual(puller2.calls, [
@@ -233,13 +236,13 @@ final class InitialSyncResumeTests: XCTestCase {
 
     // MARK: - Re-run idempotency (US2 AS5)
 
-    func testCompletedRunIsIdempotentOnReRun() throws {
-        try InitialSyncEngine(puller: ScriptedPuller(changes: serverChanges), db: db, pageLimit: 2)
+    func testCompletedRunIsIdempotentOnReRun() async throws {
+        try await InitialSyncEngine(puller: ScriptedPuller(changes: serverChanges), db: db, pageLimit: 2)
             .run(categories: ["tank", "measurement"], totals: totals)
 
         // Re-run: one catch-up pull per category, both empty + complete → nothing applied.
         let puller = ScriptedPuller(changes: serverChanges)
-        try InitialSyncEngine(puller: puller, db: db, pageLimit: 2)
+        try await InitialSyncEngine(puller: puller, db: db, pageLimit: 2)
             .run(categories: ["tank", "measurement"], totals: totals)
 
         XCTAssertEqual(puller.calls, [
@@ -254,26 +257,26 @@ final class InitialSyncResumeTests: XCTestCase {
 
     // MARK: - Overlap absorption
 
-    func testOverlappingReServedPageIsAbsorbedWithoutDuplicates() throws {
+    func testOverlappingReServedPageIsAbsorbedWithoutDuplicates() async throws {
         let page = SyncPullPage(category: "tank",
                                 changes: [tankChanges[0], tankChanges[1]],   // seq 1 + 2
                                 nextCursor: 2, complete: true)
 
-        try InitialSyncEngine(puller: FixedPagePuller(page: page), db: db)
+        try await InitialSyncEngine(puller: FixedPagePuller(page: page), db: db)
             .run(categories: ["tank"])
         XCTAssertEqual(try count("tank"), 2)
 
         // Re-run: the same page is served again for cursor 2 — the upsert by id absorbs it.
-        try InitialSyncEngine(puller: FixedPagePuller(page: page), db: db)
+        try await InitialSyncEngine(puller: FixedPagePuller(page: page), db: db)
             .run(categories: ["tank"])
         XCTAssertEqual(try count("tank"), 2)             // still exactly 2 rows
     }
 
     // MARK: - Progress reporting
 
-    func testProgressEventsFollowCategoryOrderAndCompleteLast() throws {
+    func testProgressEventsFollowCategoryOrderAndCompleteLast() async throws {
         var events: [SyncProgress] = []
-        try InitialSyncEngine(puller: ScriptedPuller(changes: serverChanges), db: db, pageLimit: 2)
+        try await InitialSyncEngine(puller: ScriptedPuller(changes: serverChanges), db: db, pageLimit: 2)
             .run(categories: ["tank", "measurement"], totals: totals) { events.append($0) }
 
         // One event per applied page (cumulative `applied` within the run); the last

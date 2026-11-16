@@ -34,6 +34,10 @@ final class AppEnvironment {
     /// local-only by default and stays fully usable when signed out (FR-014).
     let account: AccountViewModel
 
+    /// The sync engine (US3, T059) — trigger-based (FR-016), never blocks the
+    /// UI (FR-006). Nil when the local store could not be opened.
+    private(set) var syncEngine: SyncEngine?
+
     init() {
         #if DEBUG
         Self.resetLocalStoreIfRequested()
@@ -46,14 +50,40 @@ final class AppEnvironment {
         } catch {
             bootError = LocalStoreErrorMapper.map(error)
         }
+        let tokenManager = TokenManager(store: CredentialStore())
         account = AccountViewModel(
-            tokenManager: TokenManager(store: CredentialStore()),
+            tokenManager: tokenManager,
             authClient: AuthClient(baseURL: AppConfig.backendBaseURL, transport: URLSessionTransport()),
             google: UnconfiguredGoogleIdTokenProvider())
+
+        // Sync engine (FR-016): the token provider captures the TokenManager
+        // VALUE (Sendable) — it resolves/renews the Bearer token per cycle;
+        // nil = stay local-only, local data untouched (FR-014/FR-047).
+        if let db, let deviceId = try? DeviceIdentity.deviceId(in: db) {
+            let client = SyncClient(
+                baseURL: AppConfig.backendBaseURL,
+                transport: URLSessionTransport(),
+                tokenProvider: { await tokenManager.ensureToken(online: true) })
+            let sessionCache = SyncSessionCache()
+            let prober = TCPBackendProber.forBackend()
+            syncEngine = SyncEngine(
+                db: db,
+                pushEngine: PushEngine(db: db, pusher: ClientPusher(client: client, sessionCache: sessionCache)),
+                pullEngine: InitialSyncEngine(
+                    puller: ClientPuller(client: client, sessionCache: sessionCache, deviceId: deviceId),
+                    db: db),
+                tokenProvider: { await tokenManager.ensureToken(online: true) },
+                networkChanges: NWPathMonitorSource(),
+                isBackendReachable: { await prober.probe() },
+                categories: SyncCategories.all)
+            syncEngine?.start()
+        }
     }
 
-    /// Closes the database cleanly (WAL checkpointed, `-wal` removed).
+    /// Stops the sync engine (FR-023) and closes the database cleanly
+    /// (WAL checkpointed, `-wal` removed).
     func shutdown() {
+        syncEngine?.stop()
         db?.close()
     }
 

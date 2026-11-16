@@ -100,10 +100,16 @@ struct PushEngine: Sendable {
             // Transport failure AND malformed result list are treated identically:
             // revert to `pending` (attempts kept), stop the round. The retry uses
             // the same idempotency keys, so the server de-duplicates (FR-029).
+            // EXCEPT `.versionMismatch` (FR-032): no common protocol version is
+            // TERMINAL — retrying can never help, so it propagates to the state
+            // machine, which stops syncing and reports "app update required".
             let items = batch.map(\.item)
             let outcome: SyncPushOutcome
             do {
                 outcome = try await pusher.push(deviceId: deviceId, items: items)
+            } catch let error as SyncError where error == .versionMismatch {
+                try revertToPending(batch.map(\.record))
+                throw error
             } catch {
                 try revertToPending(batch.map(\.record))
                 transportFailures += items.count
