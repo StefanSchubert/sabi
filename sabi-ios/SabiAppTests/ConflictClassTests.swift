@@ -24,7 +24,9 @@ import GRDB
 /// - a pending/sent/failed outbox entry for the entity blocks any remote overwrite — the
 ///   concurrent modification surfaces as C2/C3 on push instead of being silently lost
 /// - delete: tombstones (deleted=1) only when no unresolved local edit exists AND the remote
-///   revision is >= the local row's revision; a blocked delete surfaces as C3 on push
+///   revision is >= the local row's revision; a blocked delete surfaces as C3 on push. Every
+///   applied delete records a sync_tombstone marker (T060) — including deletes of absent rows
+///   (marker only), so stale replays cannot resurrect a propagated deletion.
 /// - an acked outbox entry never blocks (the server already has that edit)
 ///
 /// Written FIRST: these tests fail until `ChangeApplier` + `ConflictHandler` (T057) exist.
@@ -240,12 +242,22 @@ final class ConflictClassTests: XCTestCase {
         XCTAssertEqual(row?.deleted, 0)
     }
 
-    func testDeleteOfAbsentRowIsNoOp() throws {
+    func testDeleteOfAbsentRowRecordsMarker() throws {
+        // T060 (FR-018): the entity was never seen locally (created + deleted
+        // before this device linked) — record the sync_tombstone marker so a
+        // stale replay of an older change cannot resurrect it. No domain row.
         let applier = ChangeApplier(db: db)
         let change = SyncChange(seq: 1, op: "delete", entityUuid: tankA, revision: 2, payload: nil)
         let outcome = try db.dbQueue.write { try applier.apply(change, to: "tank", in: $0) }
-        XCTAssertEqual(outcome, .skippedStale)
-        XCTAssertNil(try tankRow(tankA))   // nothing to tombstone, nothing created
+        XCTAssertEqual(outcome, .applied)
+        XCTAssertNil(try tankRow(tankA))   // nothing to tombstone, no domain row
+        let marker = try db.dbQueue.read { database in
+            try Row.fetchOne(
+                database,
+                sql: "SELECT local_revision FROM sync_tombstone WHERE entity_type = 'tank' AND entity_id = ?",
+                arguments: [tankA])
+        }
+        XCTAssertEqual(marker?["local_revision"] as? Int64, 2)
     }
 
     func testDeleteBlockedByUnresolvedOutboxEntries() throws {

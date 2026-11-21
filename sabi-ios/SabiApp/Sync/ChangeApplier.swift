@@ -8,10 +8,16 @@ import GRDB
 /// - **create/update** — applied only when the local row is absent or strictly
 ///   older (`change.revision > row.revision`); an equal or older remote change
 ///   is skipped (idempotent re-serve, stale replay). A full-snapshot upsert
-///   also resurrects tombstoned rows (`deleted = 0`).
+///   also resurrects tombstoned rows (`deleted = 0`). When the row is absent
+///   because a propagated deletion physically removed it, an equal or older
+///   change is skipped against the `sync_tombstone` marker (T060) — only a
+///   strictly newer change resurrects (explicit resurrection, T100).
 /// - **delete** — tombstones (`deleted = 1`, row kept for the tombstone window,
-///   FR-027) only when the local row exists and is not newer than the delete.
-///   A delete of an absent row is a no-op.
+///   FR-027) only when the local row exists and is not newer than the delete,
+///   adopting the delete's revision so a stale replay of an older update can
+///   never resurrect it. Every applied delete records a `sync_tombstone`
+///   marker (data-model.md §1.4) that survives physical removal and guards
+///   stale replays; a delete of an absent row records the marker only.
 /// - **unresolved local edits** — any `pending`/`sent`/`failed` outbox entry for
 ///   the entity blocks EVERY remote op (`.skippedLocalEdit`): the concurrent
 ///   modification surfaces as C2/C3 on push for user resolution instead of
@@ -24,7 +30,7 @@ struct ChangeApplier: Sendable {
         /// The change was written (upsert or tombstone).
         case applied
         /// Skipped because the remote change is not newer (stale/equal revision,
-        /// or a delete with nothing to tombstone). Local state untouched.
+        /// or a re-applied delete). Local state untouched.
         case skippedStale
         /// Skipped because an unresolved local edit exists — the conflict will
         /// surface on push (C2/C3) for user resolution. Local state untouched.
@@ -63,9 +69,17 @@ struct ChangeApplier: Sendable {
         _ change: SyncChange, to category: String, in database: Database
     ) throws -> Outcome {
         guard change.payload != nil else { return .skippedStale }   // defensive: nothing to apply
-        if let localRevision = try localRevision(of: category, entityUuid: change.entityUuid, in: database),
-           change.revision <= localRevision {
+        let localRevision = try localRevision(of: category, entityUuid: change.entityUuid, in: database)
+        if let localRevision, change.revision <= localRevision {
             return .skippedStale   // equal or older — never clobber newer local state
+        }
+        // Row absent: a propagated deletion may have physically removed it. An
+        // equal or older change must not resurrect (T060); a strictly newer one
+        // is an explicit resurrection and applies below.
+        if localRevision == nil,
+           let tombstoneRevision = try tombstoneRevision(of: category, entityUuid: change.entityUuid, in: database),
+           change.revision <= tombstoneRevision {
+            return .skippedStale
         }
         try upsert(change, to: category, in: database)
         return .applied
@@ -75,13 +89,27 @@ struct ChangeApplier: Sendable {
         _ change: SyncChange, to category: String, in database: Database
     ) throws -> Outcome {
         // FR-027: delete carries no payload — tombstone the row. Physical removal
-        // happens once all checkpoints pass it (data-model.md §1.4).
-        guard let localRevision = try localRevision(of: category, entityUuid: change.entityUuid, in: database)
-        else { return .skippedStale }   // nothing to tombstone, nothing created
-        guard change.revision >= localRevision else { return .skippedStale }
-        try database.execute(
-            sql: "UPDATE \(category) SET deleted = 1, local_updated_at = ? WHERE id = ?",
-            arguments: [ISO8601Timestamp.now(), change.entityUuid])
+        // happens once all checkpoints pass it (data-model.md §1.4, TombstoneSweeper).
+        let local = try localRowState(of: category, entityUuid: change.entityUuid, in: database)
+        if let local {
+            guard change.revision >= local.revision else { return .skippedStale }   // local is newer — C3 on push
+            // Idempotent re-serve: the row is already tombstoned at this (or a
+            // newer) revision — nothing to do, the marker stays as recorded.
+            if local.deleted && change.revision <= local.revision {
+                return .skippedStale
+            }
+            // Adopt the delete's revision (R5): a stale replay of an older update
+            // must never resurrect the tombstone (SC-005).
+            try database.execute(
+                sql: "UPDATE \(category) SET deleted = 1, revision = ?, local_updated_at = ? WHERE id = ?",
+                arguments: [change.revision, ISO8601Timestamp.now(), change.entityUuid])
+        } else if let tombstoneRevision = try tombstoneRevision(
+            of: category, entityUuid: change.entityUuid, in: database),
+            change.revision <= tombstoneRevision {
+            return .skippedStale   // already tombstoned — idempotent re-apply
+        }
+        // Record the propagated deletion (marker survives physical removal).
+        try recordTombstone(change, to: category, in: database)
         return .applied
     }
 
@@ -93,6 +121,48 @@ struct ChangeApplier: Sendable {
         try Row.fetchOne(
             database, sql: "SELECT revision FROM \(category) WHERE id = ?",
             arguments: [entityUuid])?["revision"] as? Int64
+    }
+
+    /// The local row's revision and tombstone flag, if the row exists (T060).
+    private func localRowState(
+        of category: String, entityUuid: String, in database: Database
+    ) throws -> (revision: Int64, deleted: Bool)? {
+        try Row.fetchOne(
+            database, sql: "SELECT revision, deleted FROM \(category) WHERE id = ?",
+            arguments: [entityUuid]).map { row in
+            (row["revision"] as? Int64 ?? 0, (row["deleted"] as? Int64) == 1)
+        }
+    }
+
+    /// The revision recorded in the propagated-deletion marker, if any (T060).
+    private func tombstoneRevision(
+        of category: String, entityUuid: String, in database: Database
+    ) throws -> Int64? {
+        try Row.fetchOne(
+            database,
+            sql: "SELECT local_revision FROM sync_tombstone WHERE entity_type = ? AND entity_id = ?",
+            arguments: [category, entityUuid])?["local_revision"] as? Int64
+    }
+
+    /// Records a propagated deletion in `sync_tombstone` (data-model.md §1.4):
+    /// the marker survives physical removal of the domain row, guards stale
+    /// replays, and mirrors the server retention for display (R6). Wire metadata
+    /// is optional — missing values fall back to local apply time + the default
+    /// retention. Must run inside the caller's transaction.
+    private func recordTombstone(_ change: SyncChange, to category: String, in database: Database) throws {
+        let deletedAt = ISO8601Timestamp.normalized(change.tombstone?.deletedAt) ?? ISO8601Timestamp.now()
+        let retentionDays = change.tombstone?.retentionDays ?? SyncTombstoneInfo.defaultRetentionDays
+        try database.execute(
+            sql: """
+                INSERT INTO sync_tombstone (entity_type, entity_id, deleted_at, local_revision, expires_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (entity_type, entity_id) DO UPDATE SET
+                    deleted_at = excluded.deleted_at,
+                    local_revision = excluded.local_revision,
+                    expires_at = excluded.expires_at
+                """,
+            arguments: [category, change.entityUuid, deletedAt, change.revision,
+                        ISO8601Timestamp.adding(days: retentionDays, to: deletedAt)])
     }
 
     /// True when an UNRESOLVED local edit exists for the entity. `acked` entries

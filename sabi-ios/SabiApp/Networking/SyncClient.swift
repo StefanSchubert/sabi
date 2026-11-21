@@ -118,6 +118,14 @@ struct SyncClient: Sendable {
             let revision: Int64
             /// Opaque entity document; absent for `op=delete` (FR-027).
             let payload: JSONValue?
+            /// Tombstone metadata for `op=delete` (sync-protocol.md §3.2) —
+            /// optional on the wire until the server attaches it (FR-027).
+            let tombstone: TombstoneDTO?
+
+            struct TombstoneDTO: Decodable {
+                let deletedAt: String?
+                let retentionDays: Int?
+            }
         }
         struct ChangesDTO: Decodable {
             let category: String
@@ -135,7 +143,12 @@ struct SyncClient: Sendable {
                         op: change.op,
                         entityUuid: change.entityUuid,
                         revision: change.revision,
-                        payload: change.payload?.data())
+                        payload: change.payload?.data(),
+                        tombstone: change.tombstone.map {
+                            SyncTombstoneInfo(
+                                deletedAt: $0.deletedAt,
+                                retentionDays: $0.retentionDays ?? SyncTombstoneInfo.defaultRetentionDays)
+                        })
                 },
                 nextCursor: dto.nextCursor,
                 complete: dto.complete)

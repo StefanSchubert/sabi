@@ -73,7 +73,35 @@ enum ISO8601Timestamp {
         return f
     }()
 
+    /// Wire timestamps may omit fractional seconds (e.g. `2026-11-07T11:58:00Z`) —
+    /// a second formatter covers that shape (FR-027 tombstone metadata).
+    static let plainFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f
+    }()
+
     static func now() -> String {
         formatter.string(from: Date())
+    }
+
+    /// Parses a UTC ISO-8601 timestamp (with or without fractional seconds).
+    static func date(from value: String) -> Date? {
+        formatter.date(from: value) ?? plainFormatter.date(from: value)
+    }
+
+    /// Normalizes a wire timestamp to the local format; `nil` when missing or unparseable.
+    static func normalized(_ value: String?) -> String? {
+        guard let value, let date = Self.date(from: value) else { return nil }
+        return formatter.string(from: date)
+    }
+
+    /// `value` (UTC ISO-8601) shifted by whole days — tombstone retention (R6).
+    /// Falls back to `now()` when the value is missing or unparseable.
+    static func adding(days: Int, to value: String?) -> String {
+        guard let date = value.flatMap(Self.date(from:)) else { return now() }
+        return formatter.string(from: date.addingTimeInterval(TimeInterval(days) * 86_400))
     }
 }

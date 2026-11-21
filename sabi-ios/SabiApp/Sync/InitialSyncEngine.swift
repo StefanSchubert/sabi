@@ -45,6 +45,15 @@ struct InitialSyncEngine {
         for category in categories {
             try await runCategory(category, total: totals[category] ?? 0, onProgress: onProgress)
         }
+        // Every category is caught up — the checkpoints have passed all applied
+        // tombstones, so propagated deletions are physically removed
+        // (data-model.md §1.4). Children first: local FKs are enforced (NO ACTION).
+        // A pull failure above skips this pass — flagged rows stay, the next run sweeps.
+        try LocalStoreErrorMapper.map {
+            try db.dbQueue.write { database in
+                try TombstoneSweeper.sweep(categories: categories, in: database)
+            }
+        }
     }
 
     // MARK: - Per-category pull loop
