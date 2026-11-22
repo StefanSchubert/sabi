@@ -77,7 +77,11 @@ struct TankFormView: View {
     }
 
     private func save() {
-        guard let db = env.db else { return }
+        E2EDebug.log("save() entered: db=\(env.db != nil) name=\"\(name)\" volumeText=\"\(volumeText)\" waterType=\(waterType) ecosystem=\(ecosystem)")
+        guard let db = env.db else {
+            E2EDebug.log("save() ABORT: env.db is nil")
+            return
+        }
         let input = TankInput(
             name: name,
             volume: Int64(volumeText.trimmingCharacters(in: .whitespaces)),
@@ -90,9 +94,11 @@ struct TankFormView: View {
             } else {
                 _ = try TankRepository(db: db).create(input)
             }
+            E2EDebug.log("save() OK: tank persisted")
             onSaved()
             dismiss()
         } catch {
+            E2EDebug.log("save() THREW: \(error)")
             errorMessage = LocalStoreErrorMapper.map(error).message
         }
     }

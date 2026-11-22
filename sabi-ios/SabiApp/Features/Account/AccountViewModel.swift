@@ -87,9 +87,10 @@ final class AccountViewModel {
         do {
             try tokenManager.storeCredentials(result)
         } catch {
-            // Keychain rejected the write — nothing stored, surface a clear error.
+            E2EDebug.log("sign-in store FAILED: \(error)")
             throw SignInError.storageUnavailable
         }
+        E2EDebug.log("sign-in OK: credentials stored for \(result.email)")
         refresh()
     }
 }

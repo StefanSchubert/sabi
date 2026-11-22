@@ -15,6 +15,8 @@ import GRDB
 ///   the first probe is a baseline, not a restoration (FR-016/FR-040)
 /// - `stop()` cancels a scheduled retry and returns to `.idle` (FR-023)
 /// - `.versionMismatch` is TERMINAL: no retry, no backoff (FR-032)
+/// - `runOnce` (T061): bounded single cycle for background refresh — no retry
+///   backoff, coalesces with an in-flight cycle, clean true/false outcome (R9)
 @MainActor
 final class SyncEngineTests: XCTestCase {
 
@@ -519,5 +521,123 @@ final class SyncEngineTests: XCTestCase {
         // protocol-compatible session.
         let statuses = try await outboxStatuses()
         XCTAssertEqual(statuses, ["pending"])
+    }
+
+    // MARK: - Bounded single cycle `runOnce` (T061, R9)
+    //
+    // The `BGAppRefreshTask` glue (`BackgroundSync`) is a thin wrapper around
+    // the system singleton and cannot be unit-tested; what it relies on is
+    // this bounded contract: exactly ONE cycle, no retry backoff (the system
+    // does not keep the process alive for it), coalescing with an in-flight
+    // cycle, and a clean `true`/`false` outcome for `setTaskCompleted`.
+
+    func testRunOnceCompletesCleanCycleAndReturnsTrue() async throws {
+        try insertOutboxRow()
+        let pusher = ScriptedPusher()
+        let puller = ScriptedPuller()
+        let engine = makeEngine(pusher: pusher, puller: puller)
+
+        let ok = await engine.runOnce()
+
+        XCTAssertTrue(ok)
+        if case .success = engine.state {} else {
+            XCTFail("expected .success, got \(engine.state)")
+        }
+        let pushCalls = await pusher.calls
+        XCTAssertEqual(pushCalls, 1)
+        let pullCalls = await puller.calls
+        XCTAssertEqual(pullCalls, 2)   // both categories, dependency order
+        XCTAssertTrue(engine.lastTrigger == .backgroundRefresh)
+    }
+
+    func testRunOnceFailureReturnsFalseAndSchedulesNoRetry() async throws {
+        try insertOutboxRow()
+        let pusher = ScriptedPusher(failures: 1)
+        let gate = SleepGate()
+        let engine = makeEngine(
+            pusher: pusher,
+            puller: ScriptedPuller(),
+            sleep: { await gate.wait($0) })
+
+        let ok = await engine.runOnce()
+
+        XCTAssertFalse(ok)
+        XCTAssertEqual(engine.state, .partialFailure(attempt: 1))
+        // R9: no retry backoff is scheduled — the gate (the first backoff
+        // wait) was never entered. The next run resumes via the checkpoint.
+        let gateWaits = await gate.waits
+        XCTAssertEqual(gateWaits, 0)
+
+        // The batch was reverted to pending — nothing lost (FR-029).
+        let statuses = try await outboxStatuses()
+        XCTAssertEqual(statuses, ["pending"])
+    }
+
+    func testRunOnceCoalescesWithInFlightCycle() async throws {
+        try insertOutboxRow()
+        let pusher = GatedPusher()
+        let puller = ScriptedPuller()
+        let engine = makeEngine(pusher: pusher, puller: puller)
+
+        engine.start()   // the startup cycle begins; its push suspends on the gate
+        try await waitUntil { (await pusher.calls) == 1 }
+
+        // A background refresh arrives mid-cycle: it must AWAIT the in-flight
+        // cycle, not start a second one.
+        let okTask = Task { await engine.runOnce() }
+        await pusher.release()
+        let ok = await okTask.value
+
+        XCTAssertTrue(ok)
+        let pushCalls = await pusher.calls
+        XCTAssertEqual(pushCalls, 1)   // exactly ONE cycle ran
+    }
+
+    func testRunOnceLocalOnlyReturnsTrueWithoutIO() async throws {
+        try insertOutboxRow()
+        let pusher = ScriptedPusher()
+        let puller = ScriptedPuller()
+        let engine = makeEngine(pusher: pusher, puller: puller, token: { nil })
+
+        let ok = await engine.runOnce()
+
+        XCTAssertTrue(ok)   // local-only skip is a legitimate "done" (FR-014/FR-047)
+        XCTAssertEqual(engine.state, .idle)
+        let pushCalls = await pusher.calls
+        XCTAssertEqual(pushCalls, 0)
+        let pullCalls = await puller.calls
+        XCTAssertEqual(pullCalls, 0)
+        let statuses = try await outboxStatuses()
+        XCTAssertEqual(statuses, ["pending"])   // the outbox stays durable
+    }
+}
+
+/// Suspends every push call until `release()` — lets a test observe the
+/// in-flight cycle state (the coalescing contract of `runOnce`, T061).
+private actor GatedPusher: SyncPusher {
+    var calls = 0
+    private var gate: AsyncStream<Void>.Continuation?
+
+    func push(deviceId: String, items: [SyncPushItem]) async throws -> SyncPushOutcome {
+        calls += 1
+        let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
+        gate = continuation
+        for await _ in stream { break }   // suspended until release() or cancellation
+        return SyncPushOutcome(
+            results: items.map { item in
+                SyncPushResult(idempotencyKey: item.idempotencyKey, status: .accepted,
+                               serverRevision: 1, seq: 1, conflictClass: nil,
+                               conflictServerRevision: nil, conflictServerPayload: nil,
+                               conflictServerTombstone: nil, rejectionCode: nil,
+                               rejectionDetail: nil)
+            },
+            cursor: 0)
+    }
+
+    func release() {
+        let gate = self.gate
+        self.gate = nil
+        gate?.yield(())
+        gate?.finish()
     }
 }

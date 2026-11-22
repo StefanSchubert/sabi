@@ -44,6 +44,9 @@ final class SyncEngine {
         case localChange
         case userRequest
         case connectivityRestored
+        /// Opportunistic background refresh (T061, R9) — the system ran the
+        /// `BGAppRefreshTask`; bounded to ONE cycle, no backoff (R9).
+        case backgroundRefresh
     }
 
     /// Current state — drives the sync status UI (FR-038).
@@ -195,11 +198,39 @@ final class SyncEngine {
     /// with an in-flight cycle: triggers arriving while a cycle runs result in
     /// exactly ONE extra cycle after it, no matter how many arrive.
     func requestSync(_ trigger: Trigger = .userRequest) {
+        E2EDebug.log("requestSync(\(trigger)) running=\(isCycleRunning)")
         if isCycleRunning {
             pendingTrigger = trigger
         } else {
             startCycle(trigger)
         }
+    }
+
+    /// Runs exactly ONE sync cycle and returns when it finishes (T061) — for
+    /// callers with a bounded execution budget: the background refresh task,
+    /// where the system does not keep the process alive for backoff (R9).
+    /// Coalesces with an in-flight cycle: if one is already running (e.g. the
+    /// startup cycle of a background launch), it is awaited instead of
+    /// starting a second one. No retry is scheduled on failure — the
+    /// checkpoint makes the next run resume exactly where this one stopped
+    /// (FR-012). Returns `true` when the cycle completed cleanly or was
+    /// legitimately skipped (local-only mode), `false` on failure.
+    @discardableResult
+    func runOnce() async -> Bool {
+        if let running = cycleTask, !running.isCancelled {
+            await running.value   // coalesce: the in-flight cycle IS the work
+        } else {
+            cycleID += 1
+            let id = cycleID
+            // Direct assignment (as in startCycle): the property's type guides
+            // the Task inference — a `let` would infer Task<()?, Never>.
+            cycleTask = Task { [weak self] in
+                await self?.runCycle(.backgroundRefresh, id: id, scheduleRetryOnFailure: false)
+            }
+            await cycleTask?.value
+        }
+        if case .partialFailure = state { return false }
+        return true   // success, or local-only skip (.idle) — the run achieved its goal
     }
 
     private var isCycleRunning: Bool {
@@ -220,7 +251,9 @@ final class SyncEngine {
 
     // MARK: - The cycle (push, then pull)
 
-    private func runCycle(_ trigger: Trigger, id: Int) async {
+    private func runCycle(
+        _ trigger: Trigger, id: Int, scheduleRetryOnFailure: Bool = true
+    ) async {
         defer {
             // Only the CURRENT cycle manages the shared slots — a superseded
             // task (stop() + start() race) must not clobber the new one.
@@ -237,14 +270,22 @@ final class SyncEngine {
 
         state = .syncing
         lastTrigger = trigger
+        E2EDebug.log("runCycle start: \(trigger) id=\(id)")
 
         // FR-014/FR-047: no usable token → stay local-only, nothing to sync.
         guard await tokenProvider() != nil else {
             state = .idle
+            E2EDebug.log("runCycle: no token → local-only skip")
             return
         }
 
         do { try Task.checkCancellation() } catch { return }
+        if deviceId == nil {
+            // Lazy resolution (T061): `runOnce` may run without a prior
+            // `start()` — the background task can be the very first cycle.
+            // Storage failure (AS7) → stay local-only, data untouched.
+            deviceId = try? DeviceIdentity.deviceId(in: db)
+        }
         guard let deviceId else { state = .idle; return }
 
         do {
@@ -263,7 +304,7 @@ final class SyncEngine {
             if push.transportFailures > 0 {
                 // The batch was reverted to `pending` and retries with its stable
                 // idempotency keys (FR-029) — retryable.
-                failRetryable(SyncError.transport("push transport failure"))
+                failRetryable(SyncError.transport("push transport failure"), schedule: scheduleRetryOnFailure)
             } else {
                 succeed()
             }
@@ -276,7 +317,7 @@ final class SyncEngine {
             state = .partialFailure(attempt: failureStreak)
         } catch {
             guard !Task.isCancelled else { return }   // stop() owns the state now (FR-023)
-            failRetryable(error)
+            failRetryable(error, schedule: scheduleRetryOnFailure)
         }
     }
 
@@ -286,13 +327,17 @@ final class SyncEngine {
         let now = Date()
         lastSuccess = now
         state = .success(lastSync: now)
+        E2EDebug.log("runCycle SUCCEEDED (lastSync=\(now))")
     }
 
-    private func failRetryable(_ error: Error) {
+    private func failRetryable(_ error: Error, schedule: Bool = true) {
         failureStreak += 1
         lastErrorDescription = String(describing: error)
         state = .partialFailure(attempt: failureStreak)
-        scheduleRetry()
+        E2EDebug.log("runCycle FAILED (retryable, attempt=\(failureStreak)): \(error)")
+        if schedule {
+            scheduleRetry()
+        }
     }
 
     // MARK: - Retry with backoff (R12)

@@ -8,11 +8,19 @@ import SwiftUI
 @main
 struct SabiApp: App {
     @State private var env = AppEnvironment()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(env)
+                // T061 (R9): ask the system for an opportunistic background
+                // refresh when the app leaves the foreground.
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background {
+                        env.scheduleBackgroundSync()
+                    }
+                }
         }
     }
 }
@@ -38,6 +46,9 @@ final class AppEnvironment {
     /// UI (FR-006). Nil when the local store could not be opened.
     private(set) var syncEngine: SyncEngine?
 
+    /// Token lifecycle (FR-047) — also gates background-sync scheduling.
+    private let tokenManager: TokenManager
+
     init() {
         #if DEBUG
         Self.resetLocalStoreIfRequested()
@@ -47,10 +58,12 @@ final class AppEnvironment {
             // Best-effort: seeding must not block a read-only boot (AS7).
             try? ReferenceSeeder.seed(database)
             db = database
+            E2EDebug.log("boot: db opened")
         } catch {
             bootError = LocalStoreErrorMapper.map(error)
+            E2EDebug.log("boot FAILED: \(error)")
         }
-        let tokenManager = TokenManager(store: CredentialStore())
+        tokenManager = TokenManager(store: CredentialStore())
         account = AccountViewModel(
             tokenManager: tokenManager,
             authClient: AuthClient(baseURL: AppConfig.backendBaseURL, transport: URLSessionTransport()),
@@ -60,6 +73,9 @@ final class AppEnvironment {
         // VALUE (Sendable) — it resolves/renews the Bearer token per cycle;
         // nil = stay local-only, local data untouched (FR-014/FR-047).
         if let db, let deviceId = try? DeviceIdentity.deviceId(in: db) {
+            // Capture the TokenManager VALUE (Sendable) — it resolves/renews
+            // the Bearer token per cycle; nil = stay local-only (FR-014/FR-047).
+            let tokenManager = self.tokenManager
             let client = SyncClient(
                 baseURL: AppConfig.backendBaseURL,
                 transport: URLSessionTransport(),
@@ -77,7 +93,24 @@ final class AppEnvironment {
                 isBackendReachable: { await prober.probe() },
                 categories: SyncCategories.all)
             syncEngine?.start()
+            // T061 (R9): opportunistic background refresh — degrades to
+            // foreground triggers when the system does not run the task.
+            if let syncEngine {
+                BackgroundSync.register(engine: syncEngine)
+            }
+            E2EDebug.log("boot: sync engine started (deviceId=\(deviceId))")
+        } else {
+            E2EDebug.log("boot: NO SYNC ENGINE (db=\(db != nil))")
         }
+    }
+
+    /// T061 (R9): asks the system for an opportunistic background refresh.
+    /// Only meaningful with a stored session — signed-out runs would no-op
+    /// and waste a system slot. Submission is best-effort: the FR-016
+    /// foreground triggers keep the data fresh regardless.
+    func scheduleBackgroundSync() {
+        guard tokenManager.credentials != nil else { return }
+        BackgroundSync.schedule()
     }
 
     /// Stops the sync engine (FR-023) and closes the database cleanly
