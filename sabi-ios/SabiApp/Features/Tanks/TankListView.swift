@@ -28,10 +28,12 @@ struct SyncPendingBadge: View {
 /// Tank list (US1 AS1/AS4): all local tanks, create entry point, pending badge.
 struct TankListView: View {
 
-    /// Navigation targets of the tank list (US1 + T058 conflicts entry point).
+    /// Navigation targets of the tank list (US1 + T058 conflicts entry point
+    /// + US5 status surface).
     enum Route: Hashable {
         case tank(String)
         case conflicts
+        case syncStatus
     }
 
     @Environment(AppEnvironment.self) private var env
@@ -57,6 +59,8 @@ struct TankListView: View {
                 TankDetailView(tankId: tankId)
             case .conflicts:
                 ConflictListView()
+            case .syncStatus:
+                SyncStatusView()
             }
         }
         .navigationTitle(String(localized: "tanks.title"))
@@ -74,6 +78,12 @@ struct TankListView: View {
                         systemImage: "exclamationmark.bubble")
                 }
                 .accessibilityIdentifier("tankList.conflicts")
+                NavigationLink(value: Route.syncStatus) {
+                    Label(
+                        String(localized: "syncStatus.title"),
+                        systemImage: "arrow.triangle.2.circlepath")
+                }
+                .accessibilityIdentifier("tankList.syncStatus")
                 Button {
                     showingAccount = true
                 } label: {

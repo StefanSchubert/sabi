@@ -169,14 +169,14 @@
 
 ### Tests for User Story 5 (written FIRST, must FAIL before implementation) ⚠️
 
-- [ ] T062 [P] [US5] Write UI tests in `sabi-ios/SabiAppUITests/SyncStatusTests.swift`: all five states render the correct indicator combination; failed sync shows human-readable reason with changes still pending; conflict tap opens resolution view (US5 AS1–AS4)
-- [ ] T063 [P] [US5] Write unit tests in `sabi-ios/SabiAppTests/StatusSeparationTests.swift`: reachable backend with pending changes shows BOTH facts separately (never conflated, FR-039); IPv6-only and IPv4-only networks report the actually working path (FR-040)
+- [X] T062 [P] [US5] Write UI tests in `sabi-ios/SabiAppUITests/SyncStatusTests.swift`: all five states render the correct indicator combination; failed sync shows human-readable reason with changes still pending; conflict tap opens resolution view (US5 AS1–AS4)
+- [X] T063 [P] [US5] Write unit tests in `sabi-ios/SabiAppTests/StatusSeparationTests.swift`: reachable backend with pending changes shows BOTH facts separately (never conflated, FR-039); IPv6-only and IPv4-only networks report the actually working path (FR-040)
 
 ### Implementation for User Story 5
 
-- [ ] T064 [US5] Implement backend `GET /api/v1/sync/status` in `sabi-server/src/main/java/de/bluewhale/sabi/rest/controller/sync/SyncController.java`: `lastSuccessfulSync`, `remotePendingPerCategory`, `openConflicts`, `protocolVersion` (contracts/sync-api.md)
-- [ ] T065 [US5] Implement the status surface UI in `sabi-ios/SabiApp/Features/SyncStatus/`: local persistence status, backend reachability, last successful sync time, pending change count, in-progress indicator, failed operations with human-readable reasons, unresolved conflicts — each as a separate labelled fact (FR-038/FR-039)
-- [ ] T066 [US5] Wire conflict list → resolution view navigation in `sabi-ios/SabiApp/Features/SyncStatus/` (US5 AS4, reuses T058)
+- [X] T064 [US5] Implement backend `GET /api/v1/sync/status` + `POST /api/v1/sync/ack` in `sabi-server/src/main/java/de/bluewhale/sabi/rest/controller/sync/SyncController.java`: `lastSuccessfulSync` (Flyway V1_9_0_5, stamped on ≥1 ACCEPTED push), `remotePendingPerCategory` (per-device MIN cursor), `openConflicts`, `protocolVersion`; ack = forward-only GREATEST upsert, idempotent (contracts/sync-api.md)
+- [X] T065 [US5] Implement the status surface UI in `sabi-ios/SabiApp/Features/SyncStatus/`: local persistence status, backend reachability, last successful sync time, pending change count, in-progress indicator, failed operations with human-readable reasons, unresolved conflicts — each as a separate labelled fact (FR-038/FR-039)
+- [X] T066 [US5] Wire conflict list → resolution view navigation in `sabi-ios/SabiApp/Features/SyncStatus/` (US5 AS4, reuses T058) + ack-after-pull in `SyncEngine` (R6, best-effort via `SyncAckSender` seam)
 
 **Checkpoint**: US3 + US5 complete (milestone M3). Validate via quickstart.md Scenario 7.
 

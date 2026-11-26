@@ -54,6 +54,15 @@ public class SyncDeviceLinkEntity {
     @Column(name = "last_seen_at", insertable = true, updatable = true)
     private LocalDateTime lastSeenAt;
 
+    /**
+     * Last push round that applied at least one change for this device (US5 status
+     * surface, FR-038). Stamped by the push service; a rejected/conflict-only batch
+     * must not move it (US5 AS3). {@code null} = never synced successfully.
+     */
+    @Basic
+    @Column(name = "last_successful_sync", insertable = true, updatable = true)
+    private LocalDateTime lastSuccessfulSync;
+
     /** Read-only convenience reference to the owning user (same column as {@link #userId}). */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false, insertable = false, updatable = false)

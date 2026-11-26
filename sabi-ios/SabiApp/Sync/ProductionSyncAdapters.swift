@@ -83,3 +83,18 @@ struct ClientPuller: SyncPuller {
             session: session, category: category, cursor: cursor, limit: limit)
     }
 }
+
+/// `SyncAckSender` over HTTP (R6, T066) — the engine calls this after a
+/// successful pull to advance the server-side knowledge of this device's
+/// position. Best-effort at the call site: a failure only defers pruning and
+/// the purge, it never fails the cycle.
+struct ClientAckSender: SyncAckSender {
+
+    let client: SyncClient
+    let sessionCache: SyncSessionCache
+
+    func ack(deviceId: String, categories: [String: Int64]) async throws -> Bool {
+        let session = try await sessionCache.session(for: client, deviceId: deviceId)
+        return try await client.ack(session: session, deviceId: deviceId, categories: categories)
+    }
+}

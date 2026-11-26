@@ -81,3 +81,14 @@ protocol SyncPusher: Sendable {
     /// (`SyncError.transport`); per-item outcomes arrive in `results`.
     func push(deviceId: String, items: [SyncPushItem]) async throws -> SyncPushOutcome
 }
+
+/// Abstraction over the ack endpoint (R6, T066) — same seam discipline:
+/// `SyncEngine` stays HTTP-free. The production adapter bridges
+/// `SyncClient.ack(session:deviceId:categories:)` behind the session cache.
+protocol SyncAckSender: Sendable {
+    /// Advances the server-side knowledge of this device's pull position per
+    /// category (drives change-log pruning + the tombstone ack-gated purge).
+    /// The cursors are forward-only on the server (GREATEST upsert), so a
+    /// re-sent ack is an idempotent no-op.
+    func ack(deviceId: String, categories: [String: Int64]) async throws -> Bool
+}

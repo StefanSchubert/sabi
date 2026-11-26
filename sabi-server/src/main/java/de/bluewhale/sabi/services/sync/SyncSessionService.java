@@ -146,7 +146,7 @@ public class SyncSessionService {
         ProtocolVersion best = null;
         if (clientVersions != null) {
             for (String raw : clientVersions) {
-                Optional<ProtocolVersion> parsed = parse(raw);
+                Optional<ProtocolVersion> parsed = ProtocolVersion.parse(raw);
                 if (parsed.isPresent() && SUPPORTED_PROTOCOL_VERSIONS.contains(parsed.get())) {
                     ProtocolVersion version = parsed.get();
                     if (best == null || version.compareTo(best) > 0) {
@@ -160,27 +160,6 @@ public class SyncSessionService {
                     "No common sync protocol version; the client must update its app");
         }
         return best;
-    }
-
-    /** Parses a {@code major.minor} version string; malformed input yields empty. */
-    private static Optional<ProtocolVersion> parse(String raw) {
-        if (raw == null) {
-            return Optional.empty();
-        }
-        String[] parts = raw.trim().split("\\.");
-        if (parts.length != 2) {
-            return Optional.empty();
-        }
-        try {
-            int major = Integer.parseInt(parts[0].trim());
-            int minor = Integer.parseInt(parts[1].trim());
-            if (major < 0 || minor < 0) {
-                return Optional.empty();
-            }
-            return Optional.of(new ProtocolVersion(major, minor));
-        } catch (NumberFormatException e) {
-            return Optional.empty();
-        }
     }
 
     /** Creates or refreshes the device link row (upsert on the composite PK). */
@@ -224,23 +203,45 @@ public class SyncSessionService {
         return categories;
     }
 
-    /**
-     * Sync protocol version (major.minor, sync-protocol.md §2). Comparable by major then
-     * minor; {@code toString()} yields the wire format (e.g. {@code 1.0}).
-     */
-    private record ProtocolVersion(int major, int minor) implements Comparable<ProtocolVersion> {
+}
 
-        @Override
-        public int compareTo(ProtocolVersion other) {
-            int byMajor = Integer.compare(major, other.major);
-            return byMajor != 0 ? byMajor : Integer.compare(minor, other.minor);
+/**
+ * Sync protocol version (major.minor, sync-protocol.md §2). Comparable by major then
+ * minor; {@code toString()} yields the wire format (e.g. {@code 1.0}). Package-visible
+ * so the status service can compare the versions recorded on device links (T064).
+ */
+record ProtocolVersion(int major, int minor) implements Comparable<ProtocolVersion> {
+
+    /** Parses a {@code major.minor} version string; malformed input yields empty. */
+    static Optional<ProtocolVersion> parse(String raw) {
+        if (raw == null) {
+            return Optional.empty();
         }
-
-        @Override
-        public String toString() {
-            return major + "." + minor;
+        String[] parts = raw.trim().split("\\.");
+        if (parts.length != 2) {
+            return Optional.empty();
         }
+        try {
+            int major = Integer.parseInt(parts[0].trim());
+            int minor = Integer.parseInt(parts[1].trim());
+            if (major < 0 || minor < 0) {
+                return Optional.empty();
+            }
+            return Optional.of(new ProtocolVersion(major, minor));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
 
+    @Override
+    public int compareTo(ProtocolVersion other) {
+        int byMajor = Integer.compare(major, other.major);
+        return byMajor != 0 ? byMajor : Integer.compare(minor, other.minor);
+    }
+
+    @Override
+    public String toString() {
+        return major + "." + minor;
     }
 
 }

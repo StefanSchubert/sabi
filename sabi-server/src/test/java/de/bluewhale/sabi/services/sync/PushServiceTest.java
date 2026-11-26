@@ -13,8 +13,10 @@ import de.bluewhale.sabi.model.sync.SyncPushResponseTo;
 import de.bluewhale.sabi.model.sync.SyncPushResultTo;
 import de.bluewhale.sabi.model.sync.SyncPushStatus;
 import de.bluewhale.sabi.persistence.model.AquariumEntity;
+import de.bluewhale.sabi.persistence.model.SyncDeviceLinkEntity;
 import de.bluewhale.sabi.persistence.model.UserEntity;
 import de.bluewhale.sabi.persistence.repositories.AquariumRepository;
+import de.bluewhale.sabi.persistence.repositories.SyncDeviceLinkRepository;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
 import de.bluewhale.sabi.util.TestContainerVersions;
 import org.junit.jupiter.api.AfterAll;
@@ -82,6 +84,9 @@ public class PushServiceTest implements TestContainerVersions {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    SyncDeviceLinkRepository deviceLinkRepository;
 
     @AfterAll
     static void cleanup() {
@@ -191,6 +196,39 @@ public class PushServiceTest implements TestContainerVersions {
 
         assertThat(changeLogCount(user, "tank", TANK_UUID)).isEqualTo(1);
         assertThat(changeLogPayload(user, "tank", TANK_UUID)).contains("\"Reef Tank\"");
+    }
+
+    @Test
+    void acceptedPushStampsLastSuccessfulSyncOnTheDeviceLink() {
+        UserEntity user = createTestUser("push-last-sync@example.com");
+
+        push(user, item("key-ls1", "tank", SyncOp.CREATE, TANK_UUID, 0, TANK_DOC));
+
+        // The device link is upserted (the client always negotiated a session first —
+        // here the row simply did not exist yet) and stamped with the sync time.
+        SyncDeviceLinkEntity link = deviceLinkRepository
+                .findByUserIdAndDeviceId(user.getId(), "push-test-device")
+                .orElseThrow(() -> new AssertionError("device link must exist after an accepted push"));
+        assertThat(link.getLastSuccessfulSync()).isNotNull();
+    }
+
+    @Test
+    void rejectedOnlyBatchDoesNotStampLastSuccessfulSync() {
+        UserEntity user = createTestUser("push-no-last-sync@example.com");
+        // A prior session already linked the device — but never synced successfully.
+        SyncDeviceLinkEntity link = new SyncDeviceLinkEntity();
+        link.setUserId(user.getId());
+        link.setDeviceId("push-test-device");
+        link.setProtocolVersion("1.0");
+        deviceLinkRepository.saveAndFlush(link);
+
+        // Unknown entity → rejected, nothing applied: the "last successful sync"
+        // fact must not move (US5 AS3: a failed run is not a successful sync).
+        push(user, item("key-ls2", "tank", SyncOp.UPDATE, TANK_UUID, 1, TANK_DOC));
+
+        assertThat(deviceLinkRepository
+                .findByUserIdAndDeviceId(user.getId(), "push-test-device")
+                .map(SyncDeviceLinkEntity::getLastSuccessfulSync)).isEmpty();
     }
 
     @Test

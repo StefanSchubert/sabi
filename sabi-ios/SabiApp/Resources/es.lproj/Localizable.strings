@@ -156,6 +156,23 @@
 
 /* Estado de sincronización (US2) */
 "syncStatus.title" = "Estado de sincronización";
+
+"syncStatus.localPersistence" = "Persistencia local";
+"syncStatus.localPersistence.available" = "Disponible";
+"syncStatus.localPersistence.unavailable" = "Almacenamiento local no disponible";
+"syncStatus.reachability" = "Conectividad del backend";
+"syncStatus.reachability.reachable" = "Alcanzable";
+"syncStatus.reachability.unreachable" = "No alcanzable";
+"syncStatus.reachability.unknown" = "Desconocido";
+"syncStatus.lastSync" = "Última sincronización exitosa";
+"syncStatus.lastSync.never" = "Nunca";
+"syncStatus.pending" = "Cambios pendientes";
+"syncStatus.inProgress" = "Sincronización en curso";
+"syncStatus.inProgress.yes" = "Sí";
+"syncStatus.inProgress.no" = "No";
+"syncStatus.failedOps" = "Operaciones fallidas";
+"syncStatus.failedOps.none" = "Ninguna";
+"syncStatus.conflicts" = "Conflictos sin resolver";
 "syncStatus.idle" = "No hay sincronización en curso";
 "syncStatus.initialSyncInProgress" = "Sincronización inicial en curso";
 "syncStatus.completed" = "Sincronización inicial completa";

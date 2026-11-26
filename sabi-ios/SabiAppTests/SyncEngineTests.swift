@@ -455,8 +455,10 @@ final class SyncEngineTests: XCTestCase {
         source.fireChange()
 
         try await waitUntil { engine.lastTrigger == .connectivityRestored }
-        if case .success = engine.state {} else {
-            XCTFail("expected .success after the restoration cycle, got \(engine.state)")
+        // The trigger is recorded when the cycle STARTS — wait for it to
+        // finish before asserting on the state (no race with .syncing).
+        try await waitUntil {
+            if case .success = engine.state { return true } else { return false }
         }
 
         let probes = await probe.probes

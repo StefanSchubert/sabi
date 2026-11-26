@@ -46,6 +46,14 @@ final class AppEnvironment {
     /// UI (FR-006). Nil when the local store could not be opened.
     private(set) var syncEngine: SyncEngine?
 
+    /// Shared backend-reachability monitor (FR-040, US5) — the status surface
+    /// reads its state; the engine's restoration trigger probes the same host.
+    private(set) var connectivityMonitor: ConnectivityMonitor?
+
+    /// Server-side last sync for the status surface (FR-038) — best-effort:
+    /// nil when signed out or the request fails; the local value still shows.
+    private(set) var serverLastSync: (@Sendable () async -> Date?)?
+
     /// Token lifecycle (FR-047) — also gates background-sync scheduling.
     private let tokenManager: TokenManager
 
@@ -82,6 +90,12 @@ final class AppEnvironment {
                 tokenProvider: { await tokenManager.ensureToken(online: true) })
             let sessionCache = SyncSessionCache()
             let prober = TCPBackendProber.forBackend()
+            // US5: the status surface reads the shared monitor; the engine's
+            // restoration trigger probes the SAME host (FR-040, one prober).
+            let monitor = ConnectivityMonitor(
+                prober: prober, networkChanges: NWPathMonitorSource())
+            monitor.start()
+            connectivityMonitor = monitor
             syncEngine = SyncEngine(
                 db: db,
                 pushEngine: PushEngine(db: db, pusher: ClientPusher(client: client, sessionCache: sessionCache)),
@@ -91,7 +105,22 @@ final class AppEnvironment {
                 tokenProvider: { await tokenManager.ensureToken(online: true) },
                 networkChanges: NWPathMonitorSource(),
                 isBackendReachable: { await prober.probe() },
-                categories: SyncCategories.all)
+                categories: SyncCategories.all,
+                ackSender: ClientAckSender(client: client, sessionCache: sessionCache))
+            // FR-038: the status surface merges this device's last clean cycle
+            // with the server-reported value (another device may be ahead).
+            let statusClient = client
+            let statusSessionCache = sessionCache
+            serverLastSync = { [tokenManager] in
+                guard await tokenManager.ensureToken(online: true) != nil else { return nil }
+                do {
+                    let session = try await statusSessionCache.session(for: statusClient, deviceId: deviceId)
+                    let status = try await statusClient.status(session: session)
+                    return SyncInstant.parse(status.lastSuccessfulSync)
+                } catch {
+                    return nil   // best-effort: the local value still shows
+                }
+            }
             syncEngine?.start()
             // T061 (R9): opportunistic background refresh — degrades to
             // foreground triggers when the system does not run the task.

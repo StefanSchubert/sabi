@@ -338,9 +338,8 @@ final class US3CheckpointE2ETests: XCTestCase {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let tree = "=== \(label) @ \(Date()) ===\n" + app.debugDescription
         try? tree.write(toFile: dir + "/ui_\(label).txt", atomically: true, encoding: .utf8)
-        if let data = app.screenshot().pngData() {
-            try? data.write(to: URL(fileURLWithPath: dir + "/shot_\(label).png"))
-        }
+        try? app.screenshot().pngRepresentation.write(
+            to: URL(fileURLWithPath: dir + "/shot_\(label).png"))
         print("E2E: UI state captured → \(dir)/ui_\(label).txt")
     }
 

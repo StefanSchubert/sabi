@@ -26,6 +26,10 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>{@code sabi_sync_session_duration} — Timer, tag {@code outcome}
  *       ({@code success} or the problem code of a failed session)</li>
  *   <li>{@code sabi_sync_session_failures} — Counter, tag {@code code} (problem code)</li>
+ *   <li>{@code sabi_sync_status_duration} — Timer, tag {@code outcome}
+ *       (GET /api/v1/sync/status, T064)</li>
+ *   <li>{@code sabi_sync_ack_duration} — Timer, tag {@code outcome}
+ *       (POST /api/v1/sync/ack, T064)</li>
  *   <li>{@code sabi_sync_pending_backlog} — Gauge, tag {@code category}: remote changes
  *       not yet acked by ANY device of the owning user (drives pruning visibility)</li>
  * </ul>
@@ -55,6 +59,22 @@ public class SyncMetrics {
         sample.stop(Timer.builder("sabi_sync_session_duration")
                 .tag("outcome", outcome)
                 .description("Duration of POST /api/v1/sync/session by outcome")
+                .register(registry));
+    }
+
+    /** Stops the status duration timer; {@code outcome} is {@code success} or a problem code. */
+    public void stopStatusTimer(Timer.Sample sample, String outcome) {
+        sample.stop(Timer.builder("sabi_sync_status_duration")
+                .tag("outcome", outcome)
+                .description("Duration of GET /api/v1/sync/status by outcome")
+                .register(registry));
+    }
+
+    /** Stops the ack duration timer; {@code outcome} is {@code success} or a problem code. */
+    public void stopAckTimer(Timer.Sample sample, String outcome) {
+        sample.stop(Timer.builder("sabi_sync_ack_duration")
+                .tag("outcome", outcome)
+                .description("Duration of POST /api/v1/sync/ack by outcome")
                 .register(registry));
     }
 

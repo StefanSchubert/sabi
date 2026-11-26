@@ -5,17 +5,22 @@
 
 package de.bluewhale.sabi.rest.controller.sync;
 
+import de.bluewhale.sabi.model.sync.SyncAckRequestTo;
+import de.bluewhale.sabi.model.sync.SyncAckResponseTo;
 import de.bluewhale.sabi.model.sync.SyncChangesResponseTo;
 import de.bluewhale.sabi.model.sync.SyncPushRequestTo;
 import de.bluewhale.sabi.model.sync.SyncPushResponseTo;
 import de.bluewhale.sabi.model.sync.SyncReferenceResponseTo;
 import de.bluewhale.sabi.model.sync.SyncSessionRequestTo;
 import de.bluewhale.sabi.model.sync.SyncSessionResponseTo;
+import de.bluewhale.sabi.model.sync.SyncStatusResponseTo;
 import de.bluewhale.sabi.services.sync.ChangePullService;
 import de.bluewhale.sabi.services.sync.PushService;
 import de.bluewhale.sabi.services.sync.ReferenceService;
+import de.bluewhale.sabi.services.sync.SyncAckService;
 import de.bluewhale.sabi.services.sync.SyncApiException;
 import de.bluewhale.sabi.services.sync.SyncSessionService;
+import de.bluewhale.sabi.services.sync.SyncStatusService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -53,14 +58,22 @@ public class SyncController {
 
     private final PushService pushService;
 
+    private final SyncStatusService syncStatusService;
+
+    private final SyncAckService syncAckService;
+
     public SyncController(SyncSessionService syncSessionService,
                           ChangePullService changePullService,
                           ReferenceService referenceService,
-                          PushService pushService) {
+                          PushService pushService,
+                          SyncStatusService syncStatusService,
+                          SyncAckService syncAckService) {
         this.syncSessionService = syncSessionService;
         this.changePullService = changePullService;
         this.referenceService = referenceService;
         this.pushService = pushService;
+        this.syncStatusService = syncStatusService;
+        this.syncAckService = syncAckService;
     }
 
     /**
@@ -132,6 +145,56 @@ public class SyncController {
                         "Authentication required");
             }
             SyncPushResponseTo response = pushService.push(principal.getName(), request);
+            return ResponseEntity.ok(response);
+        } catch (SyncApiException e) {
+            return problemResponse(e);
+        }
+    }
+
+    /**
+     * Reports the server-side sync facts for the status surface (contracts/sync-api.md,
+     * FR-038/FR-039): last successful sync, remote pending per category (beyond the MIN
+     * ack cursor across ALL of the user's devices) and the negotiated protocol version.
+     * Reachability is a SEPARATE client-side fact (FR-039) — this endpoint reports
+     * server state only. {@code openConflicts} is client-reported (data-model.md: no
+     * server-side conflict table) and echoed back. No idempotency key — read-only.
+     */
+    @Operation(summary = "Report sync status for the status surface (server-side facts, FR-038/FR-039)")
+    @GetMapping(value = "/status", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> status(@RequestParam(defaultValue = "0") long openConflicts, Principal principal) {
+        try {
+            if (principal == null || principal.getName() == null) {
+                // Unreachable while the security chain requires authentication for /api/**,
+                // but keep the contract's 401 behavior explicit and PII-free.
+                throw new SyncApiException(HttpStatus.UNAUTHORIZED, "SYNC_UNAUTHORIZED",
+                        "Authentication required");
+            }
+            SyncStatusResponseTo response = syncStatusService.status(principal.getName(), openConflicts);
+            return ResponseEntity.ok(response);
+        } catch (SyncApiException e) {
+            return problemResponse(e);
+        }
+    }
+
+    /**
+     * Acknowledges downloaded changes (contracts/sync-api.md, R6): advances the
+     * server-side knowledge of this device's pull position per category. The cursor is
+     * forward-only (GREATEST(existing, new)) — a stale or re-sent ack is an idempotent
+     * no-op, so no idempotency key is required. Drives change-log pruning and the
+     * tombstone ack-gated purge. The device must be linked to the JWT user (403
+     * {@code SYNC_UNKNOWN_DEVICE} otherwise).
+     */
+    @Operation(summary = "Acknowledge downloaded changes (forward-only per-category cursors, R6)")
+    @PostMapping(value = "/ack", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> ack(@Valid @RequestBody SyncAckRequestTo request, Principal principal) {
+        try {
+            if (principal == null || principal.getName() == null) {
+                // Unreachable while the security chain requires authentication for /api/**,
+                // but keep the contract's 401 behavior explicit and PII-free.
+                throw new SyncApiException(HttpStatus.UNAUTHORIZED, "SYNC_UNAUTHORIZED",
+                        "Authentication required");
+            }
+            SyncAckResponseTo response = syncAckService.ack(principal.getName(), request);
             return ResponseEntity.ok(response);
         } catch (SyncApiException e) {
             return problemResponse(e);

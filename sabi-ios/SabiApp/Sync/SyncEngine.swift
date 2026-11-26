@@ -83,6 +83,10 @@ final class SyncEngine {
     /// Data categories in dependency order — parents before children, because
     /// local FKs are enforced (data-model.md §1.2).
     @ObservationIgnored private let categories: [String]
+    /// Ack endpoint (R6, T066) — advances the server-side knowledge of this
+    /// device's pull position after a successful pull. Nil = no acks (tests,
+    /// and the engine stays fully functional: acks only drive pruning/purge).
+    @ObservationIgnored private let ackSender: (any SyncAckSender)?
     /// Backoff sleep — injectable so tests record the delays instead of waiting
     /// (R12). Production sleeps on the cooperative pool.
     @ObservationIgnored private let sleepFn: @Sendable (TimeInterval) async -> Void
@@ -126,6 +130,7 @@ final class SyncEngine {
     ///   - networkChanges: network-path change source (NWPathMonitor in production).
     ///   - isBackendReachable: backend-host reachability probe (FR-040).
     ///   - categories: pull categories in dependency order.
+    ///   - ackSender: the ack endpoint (R6) — best-effort after each pull.
     ///   - sleepFn: backoff sleep (injectable for tests).
     init(
         db: AppDatabase,
@@ -135,6 +140,7 @@ final class SyncEngine {
         networkChanges: any NetworkChangeSource,
         isBackendReachable: @escaping @Sendable () async -> Bool,
         categories: [String],
+        ackSender: (any SyncAckSender)? = nil,
         sleepFn: @escaping @Sendable (TimeInterval) async -> Void = SyncEngine.defaultSleep
     ) {
         self.db = db
@@ -144,6 +150,7 @@ final class SyncEngine {
         self.networkChanges = networkChanges
         self.isBackendReachable = isBackendReachable
         self.categories = categories
+        self.ackSender = ackSender
         self.sleepFn = sleepFn
     }
 
@@ -301,6 +308,10 @@ final class SyncEngine {
             // the retry resumes exactly there (FR-012).
             try await pullEngine.run(categories: categories)
 
+            // R6 (T066): acknowledge the downloaded changes — best-effort.
+            // A failure here only defers pruning/purge, it never fails the cycle.
+            await acknowledgePull(deviceId: deviceId)
+
             if push.transportFailures > 0 {
                 // The batch was reverted to `pending` and retries with its stable
                 // idempotency keys (FR-029) — retryable.
@@ -328,6 +339,42 @@ final class SyncEngine {
         lastSuccess = now
         state = .success(lastSync: now)
         E2EDebug.log("runCycle SUCCEEDED (lastSync=\(now))")
+    }
+
+    // MARK: - Ack (R6)
+
+    /// Advances the server-side knowledge of this device's pull position
+    /// (R6, T066): one cursor per category from the local checkpoints.
+    /// Best-effort — a storage or transport failure is logged and swallowed:
+    /// the cycle has already succeeded, and acks only drive change-log pruning
+    /// and the tombstone purge. The next cycle re-sends the same cursors; the
+    /// server's GREATEST upsert makes that idempotent.
+    private func acknowledgePull(deviceId: String) async {
+        guard let ackSender else { return }
+        let cursors: [String: Int64]
+        do {
+            cursors = try await db.dbQueue.read { database in
+                var result: [String: Int64] = [:]
+                let rows = try Row.fetchAll(
+                    database, sql: "SELECT category, cursor FROM sync_checkpoint")
+                for row in rows {
+                    if let category = row["category"] as? String,
+                       let cursor = row["cursor"] as? Int64 {
+                        result[category] = cursor
+                    }
+                }
+                return result
+            }
+        } catch {
+            E2EDebug.log("ack: checkpoint read failed (non-fatal): \(error)")
+            return
+        }
+        guard !cursors.isEmpty else { return }
+        do {
+            _ = try await ackSender.ack(deviceId: deviceId, categories: cursors)
+        } catch {
+            E2EDebug.log("ack failed (non-fatal): \(error)")
+        }
     }
 
     private func failRetryable(_ error: Error, schedule: Bool = true) {

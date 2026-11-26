@@ -21,6 +21,12 @@ public interface SyncDeviceCheckpointRepository extends JpaRepository<SyncDevice
     /** All category checkpoints of one device (e.g. for the status endpoint). */
     List<SyncDeviceCheckpointEntity> findByUserIdAndDeviceId(Long userId, String deviceId);
 
+    /**
+     * All category checkpoints of the user across ALL of his devices — drives the
+     * per-user pending status (MIN ack cursor per category, T064).
+     */
+    List<SyncDeviceCheckpointEntity> findByUserId(Long userId);
+
     /** Checkpoint of one category for one device; empty when the device never acked it. */
     Optional<SyncDeviceCheckpointEntity> findByUserIdAndDeviceIdAndCategory(Long userId, String deviceId, String category);
 

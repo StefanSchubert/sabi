@@ -14,10 +14,12 @@ import de.bluewhale.sabi.model.sync.SyncPushResponseTo;
 import de.bluewhale.sabi.model.sync.SyncPushResultTo;
 import de.bluewhale.sabi.model.sync.SyncPushStatus;
 import de.bluewhale.sabi.persistence.model.SyncChangeLogEntity;
+import de.bluewhale.sabi.persistence.model.SyncDeviceLinkEntity;
 import de.bluewhale.sabi.persistence.model.SyncIdempotencyEntity;
 import de.bluewhale.sabi.persistence.model.SyncTombstoneEntity;
 import de.bluewhale.sabi.persistence.model.UserEntity;
 import de.bluewhale.sabi.persistence.repositories.SyncChangeLogRepository;
+import de.bluewhale.sabi.persistence.repositories.SyncDeviceLinkRepository;
 import de.bluewhale.sabi.persistence.repositories.SyncIdempotencyRepository;
 import de.bluewhale.sabi.persistence.repositories.SyncTombstoneRepository;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
@@ -79,6 +81,7 @@ public class PushService {
     private final SyncChangeLogRepository changeLogRepository;
     private final SyncTombstoneRepository tombstoneRepository;
     private final SyncIdempotencyRepository idempotencyRepository;
+    private final SyncDeviceLinkRepository deviceLinkRepository;
     private final ChangeLogWriter changeLogWriter;
     private final SyncDomainApplier domainApplier;
 
@@ -90,12 +93,14 @@ public class PushService {
                        SyncChangeLogRepository changeLogRepository,
                        SyncTombstoneRepository tombstoneRepository,
                        SyncIdempotencyRepository idempotencyRepository,
+                       SyncDeviceLinkRepository deviceLinkRepository,
                        ChangeLogWriter changeLogWriter,
                        SyncDomainApplier domainApplier) {
         this.userRepository = userRepository;
         this.changeLogRepository = changeLogRepository;
         this.tombstoneRepository = tombstoneRepository;
         this.idempotencyRepository = idempotencyRepository;
+        this.deviceLinkRepository = deviceLinkRepository;
         this.changeLogWriter = changeLogWriter;
         this.domainApplier = domainApplier;
     }
@@ -131,12 +136,23 @@ public class PushService {
 
         List<SyncPushResultTo> results = new ArrayList<>(request.getBatch().size());
         long cursor = 0;
+        boolean anyAccepted = false;
         for (SyncPushItemTo item : request.getBatch()) {
             SyncPushResultTo result = processItem(user, item);
             results.add(result);
             if (result.getSeq() != null && result.getSeq() > cursor) {
                 cursor = result.getSeq();
             }
+            if (result.getStatus() == SyncPushStatus.ACCEPTED) {
+                anyAccepted = true;
+            }
+        }
+
+        if (anyAccepted) {
+            // US5 status surface (FR-038): a round that applied at least one change is a
+            // successful sync for this device. Rejected/conflict-only batches must NOT
+            // move the stamp (US5 AS3: a failed run is not a successful sync).
+            stampSuccessfulSync(user.getId(), request.getDeviceId());
         }
 
         log.debug("Push processed: user_id={}, items={}, cursor={}",
@@ -380,6 +396,26 @@ public class PushService {
     private int maxRevision(Long userId, String entityType, String entityUuid) {
         Integer max = changeLogRepository.findMaxRevision(userId, entityType, entityUuid);
         return max == null ? 0 : max;
+    }
+
+    /**
+     * Stamps the device link with the successful-sync time (US5, FR-038). Upserts the
+     * link on the composite PK — a device that never negotiated a session still gets a
+     * row (the FK to users keeps it account-scoped). The negotiated protocol version is
+     * untouched here: only the session knows it.
+     */
+    private void stampSuccessfulSync(Long userId, String deviceId) {
+        LocalDateTime now = LocalDateTime.now();
+        SyncDeviceLinkEntity link = deviceLinkRepository.findByUserIdAndDeviceId(userId, deviceId)
+                .orElseGet(() -> {
+                    SyncDeviceLinkEntity fresh = new SyncDeviceLinkEntity();
+                    fresh.setUserId(userId);
+                    fresh.setDeviceId(deviceId);
+                    return fresh;
+                });
+        link.setLastSeenAt(now);
+        link.setLastSuccessfulSync(now);
+        deviceLinkRepository.save(link);
     }
 
     /** Opaque payload document as stored JSON (null for deletes). */
