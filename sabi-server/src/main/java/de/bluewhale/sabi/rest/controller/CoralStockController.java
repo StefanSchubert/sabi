@@ -7,6 +7,9 @@ package de.bluewhale.sabi.rest.controller;
 
 import de.bluewhale.sabi.exception.Message;
 import de.bluewhale.sabi.model.*;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.CoralStockExceptionCodes;
 import de.bluewhale.sabi.services.CoralStockService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,12 +41,15 @@ import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
  */
 @Tag(name = "Coral Stock", description = "Coral stock management for marine aquariums")
 @RestController
-@RequestMapping(value = "api/coral")
+@RequestMapping(value = {"api/coral", "api/v1/coral"})
 @Slf4j
 public class CoralStockController {
 
     @Autowired
     private CoralStockService coralStockService;
+
+    @Autowired
+    private DualIdAliasResolver dualIdAliasResolver;
 
     // ---- List corals for a tank ----
 
@@ -54,11 +60,12 @@ public class CoralStockController {
     })
     @GetMapping(value = "/{aquariumId}/list", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<CoralStockEntryTo>> getCoralsForTank(
-            @PathVariable Long aquariumId,
+            @PathVariable String aquariumId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, aquariumId);
         log.debug("GET /api/coral/{}/list for user: {}", aquariumId, principal.getName());
-        List<CoralStockEntryTo> corals = coralStockService.getCoralsForTank(aquariumId, principal.getName());
+        List<CoralStockEntryTo> corals = coralStockService.getCoralsForTank(pk, principal.getName());
         return ResponseEntity.ok(corals);
     }
 
@@ -72,10 +79,11 @@ public class CoralStockController {
     })
     @GetMapping(value = "/{coralId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<CoralStockEntryTo> getCoralById(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        CoralStockEntryTo coral = coralStockService.getCoralById(coralId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        CoralStockEntryTo coral = coralStockService.getCoralById(pk, principal.getName());
         if (coral == null) return ResponseEntity.notFound().build();
         return ResponseEntity.ok(coral);
     }
@@ -116,11 +124,12 @@ public class CoralStockController {
     })
     @PutMapping(value = "/{coralId}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<CoralStockEntryTo>> updateCoralEntry(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @Valid @RequestBody CoralStockEntryTo entry,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        entry.setId(coralId);
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        entry.setId(pk);
         ResultTo<CoralStockEntryTo> result = coralStockService.updateCoralEntry(entry, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
@@ -139,10 +148,11 @@ public class CoralStockController {
     })
     @DeleteMapping(value = "/{coralId}")
     public ResponseEntity<ResultTo<CoralStockEntryTo>> deleteCoralPhysically(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<CoralStockEntryTo> result = coralStockService.deletePhysically(coralId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        ResultTo<CoralStockEntryTo> result = coralStockService.deletePhysically(pk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             if (result.getMessage().getCode() != null &&
                     result.getMessage().getCode().getExceptionCode() == CoralStockExceptionCodes.CORAL_HAS_DEPARTURE_RECORD) {
@@ -164,11 +174,12 @@ public class CoralStockController {
     })
     @PutMapping(value = "/{coralId}/departure", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<CoralStockEntryTo>> recordDeparture(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @Valid @RequestBody CoralDepartureRecordTo record,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<CoralStockEntryTo> result = coralStockService.recordDeparture(coralId, record, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        ResultTo<CoralStockEntryTo> result = coralStockService.recordDeparture(pk, record, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             if (result.getMessage().getCode() != null &&
                     result.getMessage().getCode().getExceptionCode() == CoralStockExceptionCodes.DEPARTURE_DATE_BEFORE_ENTRY) {
@@ -189,10 +200,11 @@ public class CoralStockController {
     })
     @DeleteMapping(value = "/{coralId}/catalogue-link", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<CoralStockEntryTo>> removeCatalogueLink(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<CoralStockEntryTo> result = coralStockService.removeCatalogueLink(coralId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        ResultTo<CoralStockEntryTo> result = coralStockService.removeCatalogueLink(pk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }
@@ -209,11 +221,12 @@ public class CoralStockController {
     })
     @PostMapping(value = "/{coralId}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Void> uploadPhoto(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @RequestParam("file") MultipartFile file,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) throws IOException {
-        ResultTo<CoralStockEntryTo> result = coralStockService.uploadPhoto(coralId, file, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        ResultTo<CoralStockEntryTo> result = coralStockService.uploadPhoto(pk, file, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.badRequest().build();
         }
@@ -228,10 +241,11 @@ public class CoralStockController {
     })
     @GetMapping(value = "/{coralId}/photo", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     public ResponseEntity<byte[]> getPhoto(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        byte[] bytes = coralStockService.getPhotoBytes(coralId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        byte[] bytes = coralStockService.getPhotoBytes(pk, principal.getName());
         if (bytes == null || bytes.length == 0) return ResponseEntity.notFound().build();
         return ResponseEntity.ok(bytes);
     }
@@ -244,10 +258,11 @@ public class CoralStockController {
     })
     @DeleteMapping(value = "/{coralId}/photo")
     public ResponseEntity<Void> deletePhoto(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<CoralStockEntryTo> result = coralStockService.deletePhoto(coralId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        ResultTo<CoralStockEntryTo> result = coralStockService.deletePhoto(pk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
@@ -259,20 +274,22 @@ public class CoralStockController {
     @Operation(summary = "Get growth measurement history for a coral.")
     @GetMapping(value = "/{coralId}/growth", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<CoralGrowthHistoryTo>> getGrowthHistory(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        return ResponseEntity.ok(coralStockService.getGrowthHistory(coralId, principal.getName()));
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        return ResponseEntity.ok(coralStockService.getGrowthHistory(pk, principal.getName()));
     }
 
     @Operation(summary = "Add a growth measurement for a coral.")
     @PostMapping(value = "/{coralId}/growth", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<CoralGrowthHistoryTo>> addGrowthRecord(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @Valid @RequestBody CoralGrowthHistoryTo record,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<CoralGrowthHistoryTo> result = coralStockService.addGrowthRecord(coralId, record, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        ResultTo<CoralGrowthHistoryTo> result = coralStockService.addGrowthRecord(pk, record, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.unprocessableEntity().body(result);
         }
@@ -282,13 +299,15 @@ public class CoralStockController {
     @Operation(summary = "Update a growth measurement record (date and value only; type is immutable).")
     @PutMapping(value = "/{coralId}/growth/{recordId}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<CoralGrowthHistoryTo>> updateGrowthRecord(
-            @PathVariable Long coralId,
-            @PathVariable Long recordId,
+            @PathVariable String coralId,
+            @PathVariable String recordId,
             @RequestBody CoralGrowthHistoryTo record,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        record.setId(recordId);
-        ResultTo<CoralGrowthHistoryTo> result = coralStockService.updateGrowthRecord(coralId, record, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        long recordPk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_GROWTH_HISTORY, recordId);
+        record.setId(recordPk);
+        ResultTo<CoralGrowthHistoryTo> result = coralStockService.updateGrowthRecord(pk, record, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.unprocessableEntity().body(result);
         }
@@ -298,11 +317,13 @@ public class CoralStockController {
     @Operation(summary = "Delete a growth measurement record.")
     @DeleteMapping(value = "/{coralId}/growth/{recordId}")
     public ResponseEntity<Void> deleteGrowthRecord(
-            @PathVariable Long coralId,
-            @PathVariable Long recordId,
+            @PathVariable String coralId,
+            @PathVariable String recordId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<CoralGrowthHistoryTo> result = coralStockService.deleteGrowthRecord(coralId, recordId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        long recordPk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_GROWTH_HISTORY, recordId);
+        ResultTo<CoralGrowthHistoryTo> result = coralStockService.deleteGrowthRecord(pk, recordPk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
@@ -314,20 +335,22 @@ public class CoralStockController {
     @Operation(summary = "Get polyp condition observation history for a coral.")
     @GetMapping(value = "/{coralId}/polyp", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<CoralPolypConditionTo>> getPolypHistory(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        return ResponseEntity.ok(coralStockService.getPolypHistory(coralId, principal.getName()));
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        return ResponseEntity.ok(coralStockService.getPolypHistory(pk, principal.getName()));
     }
 
     @Operation(summary = "Add a polyp condition observation for a coral.")
     @PostMapping(value = "/{coralId}/polyp", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<CoralPolypConditionTo>> addPolypObservation(
-            @PathVariable Long coralId,
+            @PathVariable String coralId,
             @Valid @RequestBody CoralPolypConditionTo record,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<CoralPolypConditionTo> result = coralStockService.addPolypObservation(coralId, record, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        ResultTo<CoralPolypConditionTo> result = coralStockService.addPolypObservation(pk, record, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.unprocessableEntity().body(result);
         }
@@ -337,13 +360,15 @@ public class CoralStockController {
     @Operation(summary = "Update a polyp condition observation.")
     @PutMapping(value = "/{coralId}/polyp/{recordId}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<CoralPolypConditionTo>> updatePolypObservation(
-            @PathVariable Long coralId,
-            @PathVariable Long recordId,
+            @PathVariable String coralId,
+            @PathVariable String recordId,
             @RequestBody CoralPolypConditionTo record,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        record.setId(recordId);
-        ResultTo<CoralPolypConditionTo> result = coralStockService.updatePolypObservation(coralId, record, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        long recordPk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_POLYP_CONDITION, recordId);
+        record.setId(recordPk);
+        ResultTo<CoralPolypConditionTo> result = coralStockService.updatePolypObservation(pk, record, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.unprocessableEntity().body(result);
         }
@@ -353,11 +378,13 @@ public class CoralStockController {
     @Operation(summary = "Delete a polyp condition observation.")
     @DeleteMapping(value = "/{coralId}/polyp/{recordId}")
     public ResponseEntity<Void> deletePolypObservation(
-            @PathVariable Long coralId,
-            @PathVariable Long recordId,
+            @PathVariable String coralId,
+            @PathVariable String recordId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<CoralPolypConditionTo> result = coralStockService.deletePolypObservation(coralId, recordId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_STOCK, coralId);
+        long recordPk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_POLYP_CONDITION, recordId);
+        ResultTo<CoralPolypConditionTo> result = coralStockService.deletePolypObservation(pk, recordPk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }

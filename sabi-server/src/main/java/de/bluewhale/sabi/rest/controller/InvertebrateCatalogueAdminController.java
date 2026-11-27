@@ -7,6 +7,9 @@ package de.bluewhale.sabi.rest.controller;
 
 import de.bluewhale.sabi.exception.Message;
 import de.bluewhale.sabi.model.*;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.InvertebrateCatalogueServiceImpl;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -34,12 +37,15 @@ import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
  */
 @Tag(name = "Invertebrate Catalogue Admin", description = "Admin operations for invertebrate catalogue proposals")
 @RestController
-@RequestMapping(value = "api/admin/invertebrate-catalogue")
+@RequestMapping(value = {"api/admin/invertebrate-catalogue", "api/v1/admin/invertebrate-catalogue"})
 @Slf4j
 public class InvertebrateCatalogueAdminController {
 
     @Autowired
     private InvertebrateCatalogueServiceImpl invertebrateCatalogueService;
+
+    @Autowired
+    private DualIdAliasResolver dualIdAliasResolver;
 
     @Operation(summary = "List ALL invertebrate catalogue entries (any status) for admin view.")
     @ApiResponses({
@@ -76,10 +82,11 @@ public class InvertebrateCatalogueAdminController {
     })
     @PutMapping(value = "/{id}/approve", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<InvertebrateCatalogueEntryTo>> approve(
-            @PathVariable Long id,
+            @PathVariable String id,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<InvertebrateCatalogueEntryTo> result = invertebrateCatalogueService.approveEntry(id, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.INVERTEBRATE_CATALOGUE, id);
+        ResultTo<InvertebrateCatalogueEntryTo> result = invertebrateCatalogueService.approveEntry(pk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }
@@ -95,10 +102,11 @@ public class InvertebrateCatalogueAdminController {
     })
     @PutMapping(value = "/{id}/reject", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<InvertebrateCatalogueEntryTo>> reject(
-            @PathVariable Long id,
+            @PathVariable String id,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<InvertebrateCatalogueEntryTo> result = invertebrateCatalogueService.rejectEntry(id, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.INVERTEBRATE_CATALOGUE, id);
+        ResultTo<InvertebrateCatalogueEntryTo> result = invertebrateCatalogueService.rejectEntry(pk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }
@@ -113,11 +121,12 @@ public class InvertebrateCatalogueAdminController {
     })
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<InvertebrateCatalogueEntryTo>> adminUpdate(
-            @PathVariable Long id,
+            @PathVariable String id,
             @Valid @RequestBody InvertebrateCatalogueEntryTo entry,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<InvertebrateCatalogueEntryTo> result = invertebrateCatalogueService.adminUpdateEntry(id, entry, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.INVERTEBRATE_CATALOGUE, id);
+        ResultTo<InvertebrateCatalogueEntryTo> result = invertebrateCatalogueService.adminUpdateEntry(pk, entry, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }

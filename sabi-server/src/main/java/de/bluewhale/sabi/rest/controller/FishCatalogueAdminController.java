@@ -8,6 +8,9 @@ package de.bluewhale.sabi.rest.controller;
 import de.bluewhale.sabi.exception.Message;
 import de.bluewhale.sabi.model.FishCatalogueEntryTo;
 import de.bluewhale.sabi.model.ResultTo;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.FishCatalogueService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -33,12 +36,15 @@ import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
  * @author Stefan Schubert
  */
 @RestController
-@RequestMapping(value = "api/admin/fish/catalogue")
+@RequestMapping(value = {"api/admin/fish/catalogue", "api/v1/admin/fish/catalogue"})
 @Slf4j
 public class FishCatalogueAdminController {
 
     @Autowired
     FishCatalogueService fishCatalogueService;
+
+    @Autowired
+    DualIdAliasResolver dualIdAliasResolver;
 
     // ---- List pending proposals (T061, US5) ----
 
@@ -91,13 +97,14 @@ public class FishCatalogueAdminController {
     })
     @PutMapping(value = "/{id}/approve", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<FishCatalogueEntryTo>> approve(
-            @PathVariable Long id,
+            @PathVariable String id,
             @RequestBody(required = false) FishCatalogueEntryTo editedEntry,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH_CATALOGUE, id);
         log.debug("PUT /api/admin/fish/catalogue/{}/approve for {}", id, principal.getName());
         ResultTo<FishCatalogueEntryTo> result =
-                fishCatalogueService.approveEntry(id, editedEntry, principal.getName());
+                fishCatalogueService.approveEntry(pk, editedEntry, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }
@@ -114,14 +121,15 @@ public class FishCatalogueAdminController {
     })
     @PutMapping(value = "/{id}/reject", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<FishCatalogueEntryTo>> reject(
-            @PathVariable Long id,
+            @PathVariable String id,
             @RequestBody Map<String, String> reasonMap,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH_CATALOGUE, id);
         log.debug("PUT /api/admin/fish/catalogue/{}/reject for {}", id, principal.getName());
         String reason = reasonMap != null ? reasonMap.get("reason") : null;
         ResultTo<FishCatalogueEntryTo> result =
-                fishCatalogueService.rejectEntry(id, reason, principal.getName());
+                fishCatalogueService.rejectEntry(pk, reason, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }

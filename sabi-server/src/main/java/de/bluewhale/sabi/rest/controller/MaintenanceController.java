@@ -12,6 +12,9 @@ import de.bluewhale.sabi.model.MaintenanceProfileTo;
 import de.bluewhale.sabi.model.MaintenanceTo;
 import de.bluewhale.sabi.model.ResultTo;
 import de.bluewhale.sabi.model.WaterChangeIntervalTo;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.MaintenanceService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -43,13 +46,15 @@ import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
  */
 @RestController
 @RequestScope
-@RequestMapping("api/tank")
+@RequestMapping({"api/tank", "api/v1/tank"})
 public class MaintenanceController {
 
     private final MaintenanceService maintenanceService;
+    private final DualIdAliasResolver dualIdAliasResolver;
 
-    public MaintenanceController(MaintenanceService maintenanceService) {
+    public MaintenanceController(MaintenanceService maintenanceService, DualIdAliasResolver dualIdAliasResolver) {
         this.maintenanceService = maintenanceService;
+        this.dualIdAliasResolver = dualIdAliasResolver;
     }
 
     @Operation(summary = "Return the full maintenance block (profile + events, newest first) for a tank.")
@@ -61,8 +66,9 @@ public class MaintenanceController {
     @GetMapping(value = "/{tankId}/maintenance", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<MaintenanceTo> getMaintenance(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId, Principal principal) {
-        ResultTo<MaintenanceTo> result = maintenanceService.getMaintenanceForTank(tankId, principal.getName());
+            @PathVariable String tankId, Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        ResultTo<MaintenanceTo> result = maintenanceService.getMaintenanceForTank(pk, principal.getName());
         return errorOr(result, HttpStatus.OK);
     }
 
@@ -76,9 +82,10 @@ public class MaintenanceController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<MaintenanceProfileTo> updateWaterChangeInterval(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId, @RequestBody @Valid WaterChangeIntervalTo intervalTo, Principal principal) {
+            @PathVariable String tankId, @RequestBody @Valid WaterChangeIntervalTo intervalTo, Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
         ResultTo<MaintenanceProfileTo> result =
-                maintenanceService.updateWaterChangeInterval(tankId, intervalTo, principal.getName());
+                maintenanceService.updateWaterChangeInterval(pk, intervalTo, principal.getName());
         return errorOr(result, HttpStatus.OK);
     }
 
@@ -92,9 +99,10 @@ public class MaintenanceController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<MaintenanceProfileTo> updateActivatedCarbon(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId, @RequestBody @Valid ActivatedCarbonTo carbonTo, Principal principal) {
+            @PathVariable String tankId, @RequestBody @Valid ActivatedCarbonTo carbonTo, Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
         ResultTo<MaintenanceProfileTo> result =
-                maintenanceService.updateActivatedCarbon(tankId, carbonTo, principal.getName());
+                maintenanceService.updateActivatedCarbon(pk, carbonTo, principal.getName());
         return errorOr(result, HttpStatus.OK);
     }
 
@@ -109,8 +117,9 @@ public class MaintenanceController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<MaintenanceEventTo> createMaintenanceEvent(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId, @RequestBody @Valid MaintenanceEventTo eventTo, Principal principal) {
-        ResultTo<MaintenanceEventTo> result = maintenanceService.createMaintenanceEvent(tankId, eventTo, principal.getName());
+            @PathVariable String tankId, @RequestBody @Valid MaintenanceEventTo eventTo, Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        ResultTo<MaintenanceEventTo> result = maintenanceService.createMaintenanceEvent(pk, eventTo, principal.getName());
         return errorOr(result, HttpStatus.CREATED);
     }
 
@@ -126,11 +135,13 @@ public class MaintenanceController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<MaintenanceEventTo> updateMaintenanceEvent(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId, @PathVariable Long eventId,
+            @PathVariable String tankId, @PathVariable String eventId,
             @RequestBody @Valid MaintenanceEventTo eventTo, Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        long eventPk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM_MAINTENANCE, eventId);
         try {
             ResultTo<MaintenanceEventTo> result =
-                    maintenanceService.updateMaintenanceEvent(tankId, eventId, eventTo, principal.getName());
+                    maintenanceService.updateMaintenanceEvent(pk, eventPk, eventTo, principal.getName());
             return errorOr(result, HttpStatus.OK);
         } catch (ObjectOptimisticLockingFailureException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
@@ -145,8 +156,10 @@ public class MaintenanceController {
     @DeleteMapping(value = "/{tankId}/maintenance/events/{eventId}")
     public ResponseEntity<Void> deleteMaintenanceEvent(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId, @PathVariable Long eventId, Principal principal) {
-        ResultTo<MaintenanceEventTo> result = maintenanceService.deleteMaintenanceEvent(tankId, eventId, principal.getName());
+            @PathVariable String tankId, @PathVariable String eventId, Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        long eventPk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM_MAINTENANCE, eventId);
+        ResultTo<MaintenanceEventTo> result = maintenanceService.deleteMaintenanceEvent(pk, eventPk, principal.getName());
         if (Message.CATEGORY.ERROR.equals(result.getMessage().getType())) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }

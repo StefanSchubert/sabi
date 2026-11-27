@@ -13,7 +13,17 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Configures our Swagger usage
+ * Configures our Swagger usage (M6 multi-version OpenAPI, spec 008-native-ios-client T085).
+ *
+ * <p>One document per active API version plus a root index:
+ *
+ * <ul>
+ *   <li>{@code /v3/api-docs/v1}      – the versioned API (UUID-based, FR-025/FR-044)</li>
+ *   <li>{@code /v3/api-docs/v1/sync} – the sync protocol document (dedicated group)</li>
+ *   <li>{@code /v3/api-docs/legacy}  – the unversioned legacy routes (deprecated, Sunset
+ *       header per FR-043; still byte-compatible for the webclient, SC-006)</li>
+ *   <li>{@code /v3/api-docs/swagger-config} – the root index listing all groups</li>
+ * </ul>
  *
  * @author Stefan Schubert
  */
@@ -21,10 +31,27 @@ import org.springframework.context.annotation.Configuration;
 public class ApiDocumentationConfiguration {
 
     @Bean
-    public GroupedOpenApi publicApi() {
+    public GroupedOpenApi v1Api() {
         return GroupedOpenApi.builder()
-                .group("sabi-public")
+                .group("v1")
+                .pathsToMatch("/api/v1/**")
+                .build();
+    }
+
+    @Bean
+    public GroupedOpenApi v1SyncApi() {
+        return GroupedOpenApi.builder()
+                .group("v1/sync")
+                .pathsToMatch("/api/v1/sync/**")
+                .build();
+    }
+
+    @Bean
+    public GroupedOpenApi legacyApi() {
+        return GroupedOpenApi.builder()
+                .group("legacy")
                 .pathsToMatch("/api/**")
+                .pathsToExclude("/api/v1/**")
                 .build();
     }
 

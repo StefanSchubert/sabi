@@ -8,6 +8,9 @@ package de.bluewhale.sabi.rest.controller;
 import de.bluewhale.sabi.exception.Message;
 import de.bluewhale.sabi.model.AquariumTo;
 import de.bluewhale.sabi.model.ResultTo;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.TankService;
 import de.bluewhale.sabi.services.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,7 +38,7 @@ import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
  * Date: 16.06.17
  */
 @RestController
-@RequestMapping(value = "api/tank")
+@RequestMapping(value = {"api/tank", "api/v1/tank"})
 @Slf4j
 public class TankController {
 
@@ -46,6 +49,9 @@ public class TankController {
 
     @Autowired
     TankService tankService;
+
+    @Autowired
+    DualIdAliasResolver dualIdAliasResolver;
 
 // -------------------------- OTHER METHODS --------------------------
 
@@ -95,7 +101,8 @@ public class TankController {
                                                      Principal principal) {
         // If we come so far, the JWTAuthenticationFilter has already validated the token,
         // and we can be sure that spring has injected a valid Principal object.
-        AquariumTo aquariumTo = tankService.getTank(Long.valueOf(id), principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, id);
+        AquariumTo aquariumTo = tankService.getTank(pk, principal.getName());
 
         if (aquariumTo == null) {
             return new ResponseEntity<>(new AquariumTo(), HttpStatus.UNAUTHORIZED);
@@ -124,14 +131,15 @@ public class TankController {
         AquariumTo updatedAquarium;
 
         try {
-            ResultTo<AquariumTo> aquariumToResultTo = tankService.generateAndAssignNewTemperatureApiKey(Long.valueOf(id), principal.getName());
+            long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, id);
+            ResultTo<AquariumTo> aquariumToResultTo = tankService.generateAndAssignNewTemperatureApiKey(pk, principal.getName());
 
             final Message resultMessage = aquariumToResultTo.getMessage();
             if (Message.CATEGORY.INFO.equals(resultMessage.getType())) {
                 updatedAquarium = aquariumToResultTo.getValue();
                 responseEntity = new ResponseEntity<>(updatedAquarium, HttpStatus.OK);
             } else {
-                String msg = "Unauthorized - request did not contained a valid user token, or the tank with id " + Long.valueOf(id) + " is not yours. ";
+                String msg = "Unauthorized - request did not contained a valid user token, or the tank with id " + pk + " is not yours. ";
                 log.warn(msg);
                 responseEntity = new ResponseEntity<>(new AquariumTo(), HttpStatus.UNAUTHORIZED);
             }
@@ -160,7 +168,8 @@ public class TankController {
                                                      Principal principal) {
         // If we come so far, the JWTAuthenticationFilter has already validated the token,
         // and we can be sure that spring has injected a valid Principal object.
-        ResultTo<AquariumTo> resultTo = tankService.removeTank(Long.valueOf(id), principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, id);
+        ResultTo<AquariumTo> resultTo = tankService.removeTank(pk, principal.getName());
 
         ResponseEntity<String> responseEntity;
 
@@ -246,7 +255,8 @@ public class TankController {
         try {
             String resolvedContentType = (file.getContentType() != null) ? file.getContentType() : "image/jpeg";
             byte[] fileBytes = file.getBytes();
-            tankService.uploadPhoto(Long.valueOf(id), fileBytes, resolvedContentType, principal.getName());
+            long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, id);
+            tankService.uploadPhoto(pk, fileBytes, resolvedContentType, principal.getName());
         } catch (Exception e) {
             log.warn("Photo upload failed for aquarium {}: {}", id, e.getMessage());
             return ResponseEntity.badRequest().build();
@@ -268,7 +278,8 @@ public class TankController {
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
         log.debug("GET /api/tank/{}/photo for {}", id, principal.getName());
-        byte[] bytes = tankService.getPhotoBytes(Long.valueOf(id), principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, id);
+        byte[] bytes = tankService.getPhotoBytes(pk, principal.getName());
         if (bytes.length == 0) {
             return ResponseEntity.notFound().build();
         }
@@ -294,7 +305,8 @@ public class TankController {
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
         log.debug("DELETE /api/tank/{}/photo for {}", id, principal.getName());
-        tankService.deletePhoto(Long.valueOf(id), principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, id);
+        tankService.deletePhoto(pk, principal.getName());
         return ResponseEntity.noContent().build();
     }
 }

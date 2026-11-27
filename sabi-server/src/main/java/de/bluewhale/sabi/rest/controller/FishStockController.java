@@ -11,6 +11,9 @@ import de.bluewhale.sabi.model.FishRoleTo;
 import de.bluewhale.sabi.model.FishSizeHistoryTo;
 import de.bluewhale.sabi.model.FishStockEntryTo;
 import de.bluewhale.sabi.model.ResultTo;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.FishStockExceptionCodes;
 import de.bluewhale.sabi.services.FishStockMessageCodes;
 import de.bluewhale.sabi.services.FishStockService;
@@ -40,7 +43,7 @@ import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
  * @author Stefan Schubert
  */
 @RestController
-@RequestMapping(value = "api/fish")
+@RequestMapping(value = {"api/fish", "api/v1/fish"})
 @Slf4j
 public class FishStockController {
 
@@ -49,6 +52,9 @@ public class FishStockController {
 
     @Autowired
     FishRoleService fishRoleService;
+
+    @Autowired
+    DualIdAliasResolver dualIdAliasResolver;
 
     // ---- List fish roles (localized) ----
 
@@ -77,11 +83,12 @@ public class FishStockController {
     @GetMapping(value = "/{aquariumId}/list", produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<List<FishStockEntryTo>> getFishForTank(
-            @PathVariable Long aquariumId,
+            @PathVariable String aquariumId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, aquariumId);
         log.debug("GET /api/fish/{}/list for {}", aquariumId, principal.getName());
-        List<FishStockEntryTo> fish = fishStockService.getFishForTank(aquariumId, principal.getName());
+        List<FishStockEntryTo> fish = fishStockService.getFishForTank(pk, principal.getName());
         return new ResponseEntity<>(fish, HttpStatus.ACCEPTED);
     }
 
@@ -117,11 +124,12 @@ public class FishStockController {
     @GetMapping(value = "/{fishId}", produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<FishStockEntryTo> getFish(
-            @PathVariable Long fishId,
+            @PathVariable String fishId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH, fishId);
         log.debug("GET /api/fish/{} for {}", fishId, principal.getName());
-        FishStockEntryTo fish = fishStockService.getFishById(fishId, principal.getName());
+        FishStockEntryTo fish = fishStockService.getFishById(pk, principal.getName());
         if (fish == null) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
@@ -140,12 +148,13 @@ public class FishStockController {
     @PutMapping(value = "/{fishId}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<ResultTo<FishStockEntryTo>> updateFish(
-            @PathVariable Long fishId,
+            @PathVariable String fishId,
             @RequestBody @Valid FishStockEntryTo fishEntry,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH, fishId);
         log.debug("PUT /api/fish/{} for {}", fishId, principal.getName());
-        fishEntry.setId(fishId);
+        fishEntry.setId(pk);
         ResultTo<FishStockEntryTo> result = fishStockService.updateFishEntry(fishEntry, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
@@ -164,11 +173,12 @@ public class FishStockController {
     })
     @DeleteMapping(value = "/{fishId}")
     public ResponseEntity<Void> deleteFish(
-            @PathVariable Long fishId,
+            @PathVariable String fishId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH, fishId);
         log.debug("DELETE /api/fish/{} for {}", fishId, principal.getName());
-        ResultTo<FishStockEntryTo> result = fishStockService.deletePhysically(fishId, principal.getName());
+        ResultTo<FishStockEntryTo> result = fishStockService.deletePhysically(pk, principal.getName());
         if (result.getMessage() == null) {
             return ResponseEntity.noContent().build();
         }
@@ -194,12 +204,13 @@ public class FishStockController {
     @PutMapping(value = "/{fishId}/departure", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<ResultTo<FishStockEntryTo>> recordDeparture(
-            @PathVariable Long fishId,
+            @PathVariable String fishId,
             @RequestBody @Valid FishDepartureRecordTo departureRecord,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH, fishId);
         log.debug("PUT /api/fish/{}/departure for {}", fishId, principal.getName());
-        ResultTo<FishStockEntryTo> result = fishStockService.recordDeparture(fishId, departureRecord, principal.getName());
+        ResultTo<FishStockEntryTo> result = fishStockService.recordDeparture(pk, departureRecord, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             // FR-006: date before addedOn → 422
             return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(result);
@@ -218,11 +229,12 @@ public class FishStockController {
     @DeleteMapping(value = "/{fishId}/catalogue-link", produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ResponseEntity<ResultTo<FishStockEntryTo>> removeCatalogueLink(
-            @PathVariable Long fishId,
+            @PathVariable String fishId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH, fishId);
         log.debug("DELETE /api/fish/{}/catalogue-link for {}", fishId, principal.getName());
-        ResultTo<FishStockEntryTo> result = fishStockService.removeCatalogueLink(fishId, principal.getName());
+        ResultTo<FishStockEntryTo> result = fishStockService.removeCatalogueLink(pk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }
@@ -239,16 +251,17 @@ public class FishStockController {
     })
     @PostMapping(value = "/{fishId}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Void> uploadPhoto(
-            @PathVariable Long fishId,
+            @PathVariable String fishId,
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "contentType", defaultValue = "image/jpeg") String contentType,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH, fishId);
         log.debug("POST /api/fish/{}/photo for {}", fishId, principal.getName());
         try {
             String resolvedContentType = (file.getContentType() != null) ? file.getContentType() : contentType;
             byte[] fileBytes = file.getBytes();
-            fishStockService.uploadPhoto(fishId, fileBytes, resolvedContentType, principal.getName());
+            fishStockService.uploadPhoto(pk, fileBytes, resolvedContentType, principal.getName());
         } catch (Exception e) {
             log.warn("Photo upload failed for fish {}: {}", fishId, e.getMessage());
             return ResponseEntity.badRequest().build();
@@ -267,11 +280,12 @@ public class FishStockController {
     })
     @GetMapping(value = "/{fishId}/photo")
     public ResponseEntity<byte[]> getPhoto(
-            @PathVariable Long fishId,
+            @PathVariable String fishId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH, fishId);
         log.debug("GET /api/fish/{}/photo for {}", fishId, principal.getName());
-        byte[] bytes = fishStockService.getPhotoBytes(fishId, principal.getName());
+        byte[] bytes = fishStockService.getPhotoBytes(pk, principal.getName());
         if (bytes.length == 0) {
             return ResponseEntity.notFound().build();
         }
@@ -293,11 +307,12 @@ public class FishStockController {
     })
     @DeleteMapping(value = "/{fishId}/photo")
     public ResponseEntity<Void> deletePhoto(
-            @PathVariable Long fishId,
+            @PathVariable String fishId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH, fishId);
         log.debug("DELETE /api/fish/{}/photo for {}", fishId, principal.getName());
-        fishStockService.deletePhoto(fishId, principal.getName());
+        fishStockService.deletePhoto(pk, principal.getName());
         return ResponseEntity.noContent().build();
     }
 
@@ -319,11 +334,12 @@ public class FishStockController {
     })
     @GetMapping(value = "/{fishId}/size", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<FishSizeHistoryTo>> getSizeHistory(
-            @PathVariable Long fishId,
+            @PathVariable String fishId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH, fishId);
         log.debug("GET /api/fish/{}/size for {}", fishId, principal.getName());
-        List<FishSizeHistoryTo> history = fishStockService.getSizeHistory(fishId, principal.getName());
+        List<FishSizeHistoryTo> history = fishStockService.getSizeHistory(pk, principal.getName());
         return ResponseEntity.ok(history);
     }
 
@@ -336,12 +352,13 @@ public class FishStockController {
     })
     @PostMapping(value = "/{fishId}/size", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<FishSizeHistoryTo>> addSizeRecord(
-            @PathVariable Long fishId,
+            @PathVariable String fishId,
             @RequestBody @Valid FishSizeHistoryTo record,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH, fishId);
         log.debug("POST /api/fish/{}/size for {}", fishId, principal.getName());
-        ResultTo<FishSizeHistoryTo> result = fishStockService.addSizeRecord(fishId, record, principal.getName());
+        ResultTo<FishSizeHistoryTo> result = fishStockService.addSizeRecord(pk, record, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }

@@ -8,6 +8,9 @@ package de.bluewhale.sabi.rest.controller;
 import de.bluewhale.sabi.exception.Message;
 import de.bluewhale.sabi.model.AquariumEventTo;
 import de.bluewhale.sabi.model.ResultTo;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.AquariumEventService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -39,12 +42,15 @@ import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
  * @author Stefan Schubert
  */
 @RestController
-@RequestMapping("api/tank")
+@RequestMapping({"api/tank", "api/v1/tank"})
 @Slf4j
 public class AquariumEventController {
 
     @Autowired
     AquariumEventService aquariumEventService;
+
+    @Autowired
+    DualIdAliasResolver dualIdAliasResolver;
 
     // ---- GET /api/tank/{tankId}/events ----
 
@@ -57,9 +63,10 @@ public class AquariumEventController {
     @ResponseStatus(HttpStatus.OK)
     public ResponseEntity<List<AquariumEventTo>> listEvents(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId,
+            @PathVariable String tankId,
             Principal principal) {
-        List<AquariumEventTo> events = aquariumEventService.listEventsForTank(tankId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        List<AquariumEventTo> events = aquariumEventService.listEventsForTank(pk, principal.getName());
         return ResponseEntity.ok(events);
     }
 
@@ -77,10 +84,11 @@ public class AquariumEventController {
     @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<AquariumEventTo> createEvent(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId,
+            @PathVariable String tankId,
             @RequestBody @Valid AquariumEventTo eventTo,
             Principal principal) {
-        ResultTo<AquariumEventTo> result = aquariumEventService.createEvent(tankId, eventTo, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        ResultTo<AquariumEventTo> result = aquariumEventService.createEvent(pk, eventTo, principal.getName());
         if (Message.CATEGORY.ERROR.equals(result.getMessage().getType())) {
             log.warn("createEvent rejected for aquarium_id={}", tankId);
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
@@ -103,12 +111,14 @@ public class AquariumEventController {
     @ResponseStatus(HttpStatus.OK)
     public ResponseEntity<AquariumEventTo> updateEvent(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId,
-            @PathVariable Long eventId,
+            @PathVariable String tankId,
+            @PathVariable String eventId,
             @RequestBody @Valid AquariumEventTo eventTo,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        long eventPk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM_EVENT, eventId);
         try {
-            ResultTo<AquariumEventTo> result = aquariumEventService.updateEvent(tankId, eventId, eventTo, principal.getName());
+            ResultTo<AquariumEventTo> result = aquariumEventService.updateEvent(pk, eventPk, eventTo, principal.getName());
             if (Message.CATEGORY.ERROR.equals(result.getMessage().getType())) {
                 log.warn("updateEvent rejected for aquarium_id={} event_id={}", tankId, eventId);
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
@@ -132,10 +142,12 @@ public class AquariumEventController {
     @ResponseStatus(HttpStatus.OK)
     public ResponseEntity<Void> deleteEvent(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId,
-            @PathVariable Long eventId,
+            @PathVariable String tankId,
+            @PathVariable String eventId,
             Principal principal) {
-        ResultTo<AquariumEventTo> result = aquariumEventService.deleteEvent(tankId, eventId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        long eventPk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM_EVENT, eventId);
+        ResultTo<AquariumEventTo> result = aquariumEventService.deleteEvent(pk, eventPk, principal.getName());
         if (Message.CATEGORY.ERROR.equals(result.getMessage().getType())) {
             log.warn("deleteEvent rejected for aquarium_id={} event_id={}", tankId, eventId);
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();

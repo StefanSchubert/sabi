@@ -10,6 +10,11 @@ import de.bluewhale.sabi.model.AquariumTo;
 import de.bluewhale.sabi.model.MeasurementReminderTo;
 import de.bluewhale.sabi.model.MeasurementTo;
 import de.bluewhale.sabi.model.ResultTo;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
+import de.bluewhale.sabi.rest.controller.support.MalformedIdException;
+import de.bluewhale.sabi.rest.controller.support.UnknownEntityException;
 import de.bluewhale.sabi.services.MeasurementService;
 import de.bluewhale.sabi.services.TankService;
 import de.bluewhale.sabi.services.UserSpecificMessageCodes;
@@ -31,7 +36,7 @@ import java.util.List;
 import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
 
 @RestController
-@RequestMapping("api/measurement")
+@RequestMapping({"api/measurement", "api/v1/measurement"})
 @Slf4j
 public class MeasurementController {
 
@@ -42,6 +47,9 @@ public class MeasurementController {
 
     @Autowired
     TankService tankService;
+
+    @Autowired
+    DualIdAliasResolver dualIdAliasResolver;
 
 // -------------------------- OTHER METHODS --------------------------
 
@@ -267,8 +275,13 @@ public class MeasurementController {
         try {
             pTankID = Long.valueOf(id);
         } catch (NumberFormatException e) {
-            log.warn("API Request sent with wrong TankID {}", e);
-            return new ResponseEntity<>(Collections.emptyList(), HttpStatus.UNAUTHORIZED);
+            // M6: accept UUIDv7 on the versioned route; keep the legacy 401 contract for anything else.
+            try {
+                pTankID = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, id);
+            } catch (MalformedIdException | UnknownEntityException e2) {
+                log.warn("API Request sent with wrong TankID {}", e);
+                return new ResponseEntity<>(Collections.emptyList(), HttpStatus.UNAUTHORIZED);
+            }
         }
 
         // We need to be sure if provided Tank does belong to the user.
@@ -307,8 +320,14 @@ public class MeasurementController {
             pTankID = Long.valueOf(tankID);
             pUnitID = Integer.valueOf(unitID);
         } catch (NumberFormatException e) {
-            log.warn("API Request sent with wrong TankID or UnitID. {}", e);
-            return new ResponseEntity<>(Collections.emptyList(), HttpStatus.UNAUTHORIZED);
+            // M6: accept UUIDv7 on the versioned route; keep the legacy 401 contract for anything else.
+            try {
+                pTankID = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankID);
+                pUnitID = (int) DualIds.requirePk(dualIdAliasResolver, DualIdTable.UNIT, unitID);
+            } catch (MalformedIdException | UnknownEntityException e2) {
+                log.warn("API Request sent with wrong TankID or UnitID. {}", e);
+                return new ResponseEntity<>(Collections.emptyList(), HttpStatus.UNAUTHORIZED);
+            }
         }
 
         // We need to be sure if provided Tank does belong to the user.
@@ -362,7 +381,8 @@ public class MeasurementController {
                                                     Principal principal) {
         // If we come so far, the JWTAuthenticationFilter has already validated the token,
         // and we can be sure that spring has injected a valid Principal object.
-        ResultTo<MeasurementTo> resultTo = measurementService.removeMeasurement(Long.valueOf(id), principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.MEASUREMENT, id);
+        ResultTo<MeasurementTo> resultTo = measurementService.removeMeasurement(pk, principal.getName());
 
         ResponseEntity<String> responseEntity;
 

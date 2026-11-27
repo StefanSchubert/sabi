@@ -9,6 +9,9 @@ import de.bluewhale.sabi.exception.Message;
 import de.bluewhale.sabi.model.FishCatalogueEntryTo;
 import de.bluewhale.sabi.model.FishCatalogueSearchResultTo;
 import de.bluewhale.sabi.model.ResultTo;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.FishCatalogueService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -33,12 +36,15 @@ import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
  * @author Stefan Schubert
  */
 @RestController
-@RequestMapping(value = "api/fish/catalogue")
+@RequestMapping(value = {"api/fish/catalogue", "api/v1/fish/catalogue"})
 @Slf4j
 public class FishCatalogueController {
 
     @Autowired
     FishCatalogueService fishCatalogueService;
+
+    @Autowired
+    DualIdAliasResolver dualIdAliasResolver;
 
     // ---- List all (FR-018, catalogue overview after proposal) ----
 
@@ -91,11 +97,12 @@ public class FishCatalogueController {
     })
     @GetMapping(value = "/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<FishCatalogueEntryTo> getEntry(
-            @PathVariable Long id,
+            @PathVariable String id,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH_CATALOGUE, id);
         log.debug("GET /api/fish/catalogue/{} for {}", id, principal.getName());
-        FishCatalogueEntryTo entry = fishCatalogueService.getEntry(id, principal.getName());
+        FishCatalogueEntryTo entry = fishCatalogueService.getEntry(pk, principal.getName());
         if (entry == null) {
             return ResponseEntity.notFound().build();
         }
@@ -132,12 +139,13 @@ public class FishCatalogueController {
     })
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<FishCatalogueEntryTo>> updateEntry(
-            @PathVariable Long id,
+            @PathVariable String id,
             @RequestBody @Valid FishCatalogueEntryTo entryTo,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.FISH_CATALOGUE, id);
         log.debug("PUT /api/fish/catalogue/{} for {}", id, principal.getName());
-        entryTo.setId(id);
+        entryTo.setId(pk);
         ResultTo<FishCatalogueEntryTo> result = fishCatalogueService.updateEntry(entryTo, principal.getName());
         if (result.getMessage() != null) {
             if (result.getMessage().getType() == Message.CATEGORY.ERROR) {

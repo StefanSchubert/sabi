@@ -7,7 +7,9 @@ package de.bluewhale.sabi.rest.controller.support;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
-import org.springframework.web.context.annotation.RequestScope;
+import org.springframework.context.annotation.Scope;
+import org.springframework.context.annotation.ScopedProxyMode;
+import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Locale;
@@ -24,8 +26,13 @@ import java.util.regex.Pattern;
  *
  * <p>Table names are NEVER taken from user input: every call must pass a {@link DualIdTable}
  * whitelist entry, which is the only value ever interpolated into SQL (injection guard).
+ *
+ * <p>Request-scoped with a CGLIB scoped proxy so singleton REST controllers may inject it
+ * (M6 dual registration, T084): each request gets its own instance bound to the
+ * request's {@link EntityManager}.
  */
-@RequestScope
+@Component
+@Scope(value = "request", proxyMode = ScopedProxyMode.TARGET_CLASS)
 public class DualIdAliasResolver {
 
     private static final Pattern UUID_DASHED = Pattern.compile(

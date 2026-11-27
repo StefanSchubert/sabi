@@ -7,6 +7,9 @@ package de.bluewhale.sabi.rest.controller;
 
 import de.bluewhale.sabi.exception.Message;
 import de.bluewhale.sabi.model.*;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.CoralCatalogueServiceImpl;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -34,12 +37,15 @@ import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
  */
 @Tag(name = "Coral Catalogue Admin", description = "Admin operations for coral catalogue proposals")
 @RestController
-@RequestMapping(value = "api/admin/coral/catalogue")
+@RequestMapping(value = {"api/admin/coral/catalogue", "api/v1/admin/coral/catalogue"})
 @Slf4j
 public class CoralCatalogueAdminController {
 
     @Autowired
     private CoralCatalogueServiceImpl coralCatalogueService;
+
+    @Autowired
+    private DualIdAliasResolver dualIdAliasResolver;
 
     @Operation(summary = "List ALL coral catalogue entries (any status) for admin view.")
     @ApiResponses({
@@ -78,10 +84,11 @@ public class CoralCatalogueAdminController {
     })
     @PutMapping(value = "/{id}/approve", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<CoralCatalogueEntryTo>> approve(
-            @PathVariable Long id,
+            @PathVariable String id,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<CoralCatalogueEntryTo> result = coralCatalogueService.approveEntry(id, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_CATALOGUE, id);
+        ResultTo<CoralCatalogueEntryTo> result = coralCatalogueService.approveEntry(pk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }
@@ -97,10 +104,11 @@ public class CoralCatalogueAdminController {
     })
     @PutMapping(value = "/{id}/reject", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<CoralCatalogueEntryTo>> reject(
-            @PathVariable Long id,
+            @PathVariable String id,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<CoralCatalogueEntryTo> result = coralCatalogueService.rejectEntry(id, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_CATALOGUE, id);
+        ResultTo<CoralCatalogueEntryTo> result = coralCatalogueService.rejectEntry(pk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }
@@ -115,11 +123,12 @@ public class CoralCatalogueAdminController {
     })
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<CoralCatalogueEntryTo>> adminUpdate(
-            @PathVariable Long id,
+            @PathVariable String id,
             @Valid @RequestBody CoralCatalogueEntryTo entry,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<CoralCatalogueEntryTo> result = coralCatalogueService.adminUpdateEntry(id, entry, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.CORAL_CATALOGUE, id);
+        ResultTo<CoralCatalogueEntryTo> result = coralCatalogueService.adminUpdateEntry(pk, entry, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }

@@ -80,7 +80,8 @@ public class WebSecurityConfig {
                         // Public HouseReef report – no authentication required
                         .requestMatchers(HttpMethod.GET, Endpoint.PUBLIC_REPORT.getPath() + "/**").permitAll()
                         // Admin endpoints require ADMIN role (T062 — 002-fish-stock-catalogue)
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // Both the legacy unversioned and the M6 versioned (v1) admin routes
+                        .requestMatchers("/api/admin/**", "/api/v1/admin/**").hasRole("ADMIN")
                         // all others require JWT authentication
                         .anyRequest().authenticated()
                 )

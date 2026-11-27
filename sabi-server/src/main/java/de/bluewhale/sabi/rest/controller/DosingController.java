@@ -9,6 +9,9 @@ import de.bluewhale.sabi.exception.Message;
 import de.bluewhale.sabi.model.DosingSuggestionsTo;
 import de.bluewhale.sabi.model.DosingTo;
 import de.bluewhale.sabi.model.ResultTo;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.DosingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -39,13 +42,15 @@ import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
  */
 @RestController
 @RequestScope
-@RequestMapping("api/tank")
+@RequestMapping({"api/tank", "api/v1/tank"})
 public class DosingController {
 
     private final DosingService dosingService;
+    private final DualIdAliasResolver dualIdAliasResolver;
 
-    public DosingController(DosingService dosingService) {
+    public DosingController(DosingService dosingService, DualIdAliasResolver dualIdAliasResolver) {
         this.dosingService = dosingService;
+        this.dualIdAliasResolver = dualIdAliasResolver;
     }
 
     @Operation(summary = "List dosing records for a tank, newest first.")
@@ -56,8 +61,9 @@ public class DosingController {
     @GetMapping(value = "/{tankId}/dosings", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<DosingTo>> listDosings(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId, Principal principal) {
-        return ResponseEntity.ok(dosingService.listDosingsForTank(tankId, principal.getName()));
+            @PathVariable String tankId, Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        return ResponseEntity.ok(dosingService.listDosingsForTank(pk, principal.getName()));
     }
 
     @Operation(summary = "Distinct product names, categories and dosing methods the user has already recorded "
@@ -81,8 +87,9 @@ public class DosingController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<DosingTo> createDosing(
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
-            @PathVariable Long tankId, @RequestBody @Valid DosingTo dosingTo, Principal principal) {
-        ResultTo<DosingTo> result = dosingService.createDosing(tankId, dosingTo, principal.getName());
+            @PathVariable String tankId, @RequestBody @Valid DosingTo dosingTo, Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        ResultTo<DosingTo> result = dosingService.createDosing(pk, dosingTo, principal.getName());
         return errorOr(result, HttpStatus.CREATED);
     }
 
@@ -96,10 +103,12 @@ public class DosingController {
     @PutMapping(value = "/{tankId}/dosings/{dosingId}", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<DosingTo> updateDosing(
-            @RequestHeader(name = AUTH_TOKEN, required = true) String token, @PathVariable Long tankId,
-            @PathVariable Long dosingId, @RequestBody @Valid DosingTo dosingTo, Principal principal) {
+            @RequestHeader(name = AUTH_TOKEN, required = true) String token, @PathVariable String tankId,
+            @PathVariable String dosingId, @RequestBody @Valid DosingTo dosingTo, Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        long dosingPk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM_DOSING, dosingId);
         try {
-            ResultTo<DosingTo> result = dosingService.updateDosing(tankId, dosingId, dosingTo, principal.getName());
+            ResultTo<DosingTo> result = dosingService.updateDosing(pk, dosingPk, dosingTo, principal.getName());
             return errorOr(result, HttpStatus.OK);
         } catch (ObjectOptimisticLockingFailureException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
@@ -113,9 +122,11 @@ public class DosingController {
     })
     @DeleteMapping(value = "/{tankId}/dosings/{dosingId}")
     public ResponseEntity<Void> deleteDosing(
-            @RequestHeader(name = AUTH_TOKEN, required = true) String token, @PathVariable Long tankId,
-            @PathVariable Long dosingId, Principal principal) {
-        ResultTo<DosingTo> result = dosingService.deleteDosing(tankId, dosingId, principal.getName());
+            @RequestHeader(name = AUTH_TOKEN, required = true) String token, @PathVariable String tankId,
+            @PathVariable String dosingId, Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, tankId);
+        long dosingPk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM_DOSING, dosingId);
+        ResultTo<DosingTo> result = dosingService.deleteDosing(pk, dosingPk, principal.getName());
         if (Message.CATEGORY.ERROR.equals(result.getMessage().getType())) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }

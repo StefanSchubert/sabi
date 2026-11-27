@@ -7,6 +7,9 @@ package de.bluewhale.sabi.rest.controller;
 
 import de.bluewhale.sabi.model.PublicReefReportTo;
 import de.bluewhale.sabi.model.PublicReportLinkTo;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.PublicReportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -41,6 +44,9 @@ public class PublicReportController {
     @Autowired
     PublicReportService publicReportService;
 
+    @Autowired
+    DualIdAliasResolver dualIdAliasResolver;
+
     // ---- Public endpoint (no authentication required) ----
 
     @Operation(summary = "Fetch the public HouseReef report for the given share token.")
@@ -65,13 +71,14 @@ public class PublicReportController {
             @ApiResponse(responseCode = "204", description = "No active link for this aquarium."),
             @ApiResponse(responseCode = "401", description = "Unauthorized.")
     })
-    @GetMapping(value = "/api/report/link/{aquariumId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    @GetMapping(value = {"/api/report/link/{aquariumId}", "/api/v1/report/link/{aquariumId}"}, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<PublicReportLinkTo> getLinkForTank(
-            @PathVariable Long aquariumId,
+            @PathVariable String aquariumId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, aquariumId);
         log.debug("GET /api/report/link/{} for {}", aquariumId, principal.getName());
-        PublicReportLinkTo link = publicReportService.getLinkForTank(aquariumId, principal.getName());
+        PublicReportLinkTo link = publicReportService.getLinkForTank(pk, principal.getName());
         if (link == null) {
             return ResponseEntity.noContent().build();
         }
@@ -84,12 +91,13 @@ public class PublicReportController {
             @ApiResponse(responseCode = "403", description = "Aquarium does not belong to requesting user."),
             @ApiResponse(responseCode = "401", description = "Unauthorized.")
     })
-    @PostMapping(value = "/api/report/link/{aquariumId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(value = {"/api/report/link/{aquariumId}", "/api/v1/report/link/{aquariumId}"}, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<PublicReportLinkTo> createOrReplaceLink(
-            @PathVariable Long aquariumId,
+            @PathVariable String aquariumId,
             @RequestParam(value = "validUntil", required = false) String validUntilStr,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, aquariumId);
         log.debug("POST /api/report/link/{} for {}", aquariumId, principal.getName());
         LocalDateTime validUntil = null;
         if (validUntilStr != null && !validUntilStr.isBlank()) {
@@ -99,7 +107,7 @@ public class PublicReportController {
                 log.warn("Invalid validUntil value '{}': {}", validUntilStr, e.getMessage());
             }
         }
-        PublicReportLinkTo link = publicReportService.createOrReplaceLink(aquariumId, validUntil, principal.getName());
+        PublicReportLinkTo link = publicReportService.createOrReplaceLink(pk, validUntil, principal.getName());
         if (link == null) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
@@ -111,13 +119,14 @@ public class PublicReportController {
             @ApiResponse(responseCode = "204", description = "Link deleted."),
             @ApiResponse(responseCode = "401", description = "Unauthorized.")
     })
-    @DeleteMapping(value = "/api/report/link/{aquariumId}")
+    @DeleteMapping(value = {"/api/report/link/{aquariumId}", "/api/v1/report/link/{aquariumId}"})
     public ResponseEntity<Void> deleteLink(
-            @PathVariable Long aquariumId,
+            @PathVariable String aquariumId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, aquariumId);
         log.debug("DELETE /api/report/link/{} for {}", aquariumId, principal.getName());
-        publicReportService.deleteLink(aquariumId, principal.getName());
+        publicReportService.deleteLink(pk, principal.getName());
         return ResponseEntity.noContent().build();
     }
 
@@ -189,14 +198,15 @@ public class PublicReportController {
         @ApiResponse(responseCode = "403", description = "Aquarium does not belong to user or no link exists."),
         @ApiResponse(responseCode = "401", description = "Unauthorized.")
     })
-    @PutMapping(value = "/api/report/link/{aquariumId}/include-events")
+    @PutMapping(value = {"/api/report/link/{aquariumId}/include-events", "/api/v1/report/link/{aquariumId}/include-events"})
     public ResponseEntity<Void> updateIncludeEvents(
-            @PathVariable Long aquariumId,
+            @PathVariable String aquariumId,
             @RequestParam(value = "includeEvents") boolean includeEvents,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, aquariumId);
         log.debug("PUT /api/report/link/{}/include-events?includeEvents={} for user_id=?", aquariumId, includeEvents);
-        boolean success = publicReportService.updateIncludeEvents(aquariumId, includeEvents, principal.getName());
+        boolean success = publicReportService.updateIncludeEvents(pk, includeEvents, principal.getName());
         return success ? ResponseEntity.ok().build() : ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
 
@@ -208,14 +218,15 @@ public class PublicReportController {
         @ApiResponse(responseCode = "403", description = "Aquarium does not belong to user or no link exists."),
         @ApiResponse(responseCode = "401", description = "Unauthorized.")
     })
-    @PutMapping(value = "/api/report/link/{aquariumId}/include-corals")
+    @PutMapping(value = {"/api/report/link/{aquariumId}/include-corals", "/api/v1/report/link/{aquariumId}/include-corals"})
     public ResponseEntity<Void> updateIncludeCorals(
-            @PathVariable Long aquariumId,
+            @PathVariable String aquariumId,
             @RequestParam(value = "includeCorals") boolean includeCorals,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, aquariumId);
         log.debug("PUT /api/report/link/{}/include-corals?includeCorals={} for user_id=?", aquariumId, includeCorals);
-        boolean success = publicReportService.updateIncludeCorals(aquariumId, includeCorals, principal.getName());
+        boolean success = publicReportService.updateIncludeCorals(pk, includeCorals, principal.getName());
         return success ? ResponseEntity.ok().build() : ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
 
@@ -227,14 +238,15 @@ public class PublicReportController {
         @ApiResponse(responseCode = "403", description = "Aquarium does not belong to user or no link exists."),
         @ApiResponse(responseCode = "401", description = "Unauthorized.")
     })
-    @PutMapping(value = "/api/report/link/{aquariumId}/include-invertebrates")
+    @PutMapping(value = {"/api/report/link/{aquariumId}/include-invertebrates", "/api/v1/report/link/{aquariumId}/include-invertebrates"})
     public ResponseEntity<Void> updateIncludeInvertebrates(
-            @PathVariable Long aquariumId,
+            @PathVariable String aquariumId,
             @RequestParam(value = "includeInvertebrates") boolean includeInvertebrates,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, aquariumId);
         log.debug("PUT /api/report/link/{}/include-invertebrates?includeInvertebrates={} for user_id=?", aquariumId, includeInvertebrates);
-        boolean success = publicReportService.updateIncludeInvertebrates(aquariumId, includeInvertebrates, principal.getName());
+        boolean success = publicReportService.updateIncludeInvertebrates(pk, includeInvertebrates, principal.getName());
         return success ? ResponseEntity.ok().build() : ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
 
@@ -244,14 +256,15 @@ public class PublicReportController {
         @ApiResponse(responseCode = "403", description = "Aquarium does not belong to user or no link exists."),
         @ApiResponse(responseCode = "401", description = "Unauthorized.")
     })
-    @PutMapping(value = "/api/report/link/{aquariumId}/include-fish")
+    @PutMapping(value = {"/api/report/link/{aquariumId}/include-fish", "/api/v1/report/link/{aquariumId}/include-fish"})
     public ResponseEntity<Void> updateIncludeFish(
-            @PathVariable Long aquariumId,
+            @PathVariable String aquariumId,
             @RequestParam(value = "includeFish") boolean includeFish,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, aquariumId);
         log.debug("PUT /api/report/link/{}/include-fish?includeFish={} for user_id=?", aquariumId, includeFish);
-        boolean success = publicReportService.updateIncludeFish(aquariumId, includeFish, principal.getName());
+        boolean success = publicReportService.updateIncludeFish(pk, includeFish, principal.getName());
         return success ? ResponseEntity.ok().build() : ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
 }

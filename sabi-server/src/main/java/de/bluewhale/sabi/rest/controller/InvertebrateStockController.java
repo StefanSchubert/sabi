@@ -7,6 +7,9 @@ package de.bluewhale.sabi.rest.controller;
 
 import de.bluewhale.sabi.exception.Message;
 import de.bluewhale.sabi.model.*;
+import de.bluewhale.sabi.rest.controller.support.DualIdAliasResolver;
+import de.bluewhale.sabi.rest.controller.support.DualIds;
+import de.bluewhale.sabi.rest.controller.support.DualIdTable;
 import de.bluewhale.sabi.services.InvertebrateStockExceptionCodes;
 import de.bluewhale.sabi.services.InvertebrateStockService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,12 +40,15 @@ import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
  */
 @Tag(name = "Invertebrate Stock", description = "Invertebrate stock management for marine aquariums")
 @RestController
-@RequestMapping(value = "api/invertebrate")
+@RequestMapping(value = {"api/invertebrate", "api/v1/invertebrate"})
 @Slf4j
 public class InvertebrateStockController {
 
     @Autowired
     private InvertebrateStockService invertebrateStockService;
+
+    @Autowired
+    private DualIdAliasResolver dualIdAliasResolver;
 
     // ---- List invertebrates for a tank ----
 
@@ -53,11 +59,12 @@ public class InvertebrateStockController {
     })
     @GetMapping(value = "/{aquariumId}/list", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<InvertebrateStockEntryTo>> listForAquarium(
-            @PathVariable Long aquariumId,
+            @PathVariable String aquariumId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.AQUARIUM, aquariumId);
         log.debug("GET /api/invertebrate/{}/list for user: {}", aquariumId, principal.getName());
-        List<InvertebrateStockEntryTo> invertebrates = invertebrateStockService.listForAquarium(aquariumId, principal.getName());
+        List<InvertebrateStockEntryTo> invertebrates = invertebrateStockService.listForAquarium(pk, principal.getName());
         return ResponseEntity.ok(invertebrates);
     }
 
@@ -71,10 +78,11 @@ public class InvertebrateStockController {
     })
     @GetMapping(value = "/{invertebrateId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<InvertebrateStockEntryTo> getById(
-            @PathVariable Long invertebrateId,
+            @PathVariable String invertebrateId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        InvertebrateStockEntryTo entry = invertebrateStockService.getById(invertebrateId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.INVERTEBRATE_STOCK, invertebrateId);
+        InvertebrateStockEntryTo entry = invertebrateStockService.getById(pk, principal.getName());
         if (entry == null) return ResponseEntity.notFound().build();
         return ResponseEntity.ok(entry);
     }
@@ -115,11 +123,12 @@ public class InvertebrateStockController {
     })
     @PutMapping(value = "/{invertebrateId}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<InvertebrateStockEntryTo>> updateInvertebrate(
-            @PathVariable Long invertebrateId,
+            @PathVariable String invertebrateId,
             @Valid @RequestBody InvertebrateStockEntryTo entry,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        entry.setId(invertebrateId);
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.INVERTEBRATE_STOCK, invertebrateId);
+        entry.setId(pk);
         ResultTo<InvertebrateStockEntryTo> result = invertebrateStockService.update(entry, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
@@ -138,10 +147,11 @@ public class InvertebrateStockController {
     })
     @DeleteMapping(value = "/{invertebrateId}")
     public ResponseEntity<ResultTo<InvertebrateStockEntryTo>> deleteInvertebrate(
-            @PathVariable Long invertebrateId,
+            @PathVariable String invertebrateId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        ResultTo<InvertebrateStockEntryTo> result = invertebrateStockService.delete(invertebrateId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.INVERTEBRATE_STOCK, invertebrateId);
+        ResultTo<InvertebrateStockEntryTo> result = invertebrateStockService.delete(pk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             if (result.getMessage().getCode() != null &&
                     result.getMessage().getCode().getExceptionCode() == InvertebrateStockExceptionCodes.INVERT_HAS_DEPARTURE_RECORD) {
@@ -163,12 +173,13 @@ public class InvertebrateStockController {
     })
     @PutMapping(value = "/{invertebrateId}/departure", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<InvertebrateStockEntryTo>> recordDeparture(
-            @PathVariable Long invertebrateId,
+            @PathVariable String invertebrateId,
             @Valid @RequestBody InvertebrateDepartureRecordTo record,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.INVERTEBRATE_STOCK, invertebrateId);
         ResultTo<InvertebrateStockEntryTo> result =
-                invertebrateStockService.recordDeparture(invertebrateId, record, principal.getName());
+                invertebrateStockService.recordDeparture(pk, record, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             if (result.getMessage().getCode() != null &&
                     result.getMessage().getCode().getExceptionCode() == InvertebrateStockExceptionCodes.DEPARTURE_DATE_BEFORE_ENTRY) {
@@ -189,11 +200,12 @@ public class InvertebrateStockController {
     })
     @DeleteMapping(value = "/{invertebrateId}/catalogue-link", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<InvertebrateStockEntryTo>> removeCatalogueLink(
-            @PathVariable Long invertebrateId,
+            @PathVariable String invertebrateId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.INVERTEBRATE_STOCK, invertebrateId);
         ResultTo<InvertebrateStockEntryTo> result =
-                invertebrateStockService.removeCatalogueLink(invertebrateId, principal.getName());
+                invertebrateStockService.removeCatalogueLink(pk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
         }
@@ -212,12 +224,13 @@ public class InvertebrateStockController {
     @PostMapping(value = "/{invertebrateId}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ResultTo<InvertebrateStockEntryTo>> uploadPhoto(
-            @PathVariable Long invertebrateId,
+            @PathVariable String invertebrateId,
             @RequestParam("file") MultipartFile file,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) throws IOException {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.INVERTEBRATE_STOCK, invertebrateId);
         ResultTo<InvertebrateStockEntryTo> result =
-                invertebrateStockService.uploadPhoto(invertebrateId, file, principal.getName());
+                invertebrateStockService.uploadPhoto(pk, file, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.badRequest().body(result);
         }
@@ -232,10 +245,11 @@ public class InvertebrateStockController {
     })
     @GetMapping(value = "/{invertebrateId}/photo")
     public ResponseEntity<byte[]> getPhoto(
-            @PathVariable Long invertebrateId,
+            @PathVariable String invertebrateId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
-        byte[] bytes = invertebrateStockService.getPhotoBytes(invertebrateId, principal.getName());
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.INVERTEBRATE_STOCK, invertebrateId);
+        byte[] bytes = invertebrateStockService.getPhotoBytes(pk, principal.getName());
         if (bytes == null || bytes.length == 0) return ResponseEntity.notFound().build();
         return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).body(bytes);
     }
@@ -248,11 +262,12 @@ public class InvertebrateStockController {
     })
     @DeleteMapping(value = "/{invertebrateId}/photo")
     public ResponseEntity<Void> deletePhoto(
-            @PathVariable Long invertebrateId,
+            @PathVariable String invertebrateId,
             @RequestHeader(name = AUTH_TOKEN, required = true) String token,
             Principal principal) {
+        long pk = DualIds.requirePk(dualIdAliasResolver, DualIdTable.INVERTEBRATE_STOCK, invertebrateId);
         ResultTo<InvertebrateStockEntryTo> result =
-                invertebrateStockService.deletePhoto(invertebrateId, principal.getName());
+                invertebrateStockService.deletePhoto(pk, principal.getName());
         if (result.getMessage() != null && result.getMessage().getType() == Message.CATEGORY.ERROR) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
