@@ -255,3 +255,25 @@
 "import.status.partial" = "Import finished — some records already present or missing from the file";
 "import.failed" = "Import failed";
 "tankList.export" = "Export & Import";
+
+# US7: Open Science consent + data location (FR-052/053/054)
+"consent.title" = "Open Science";
+"consent.contributing" = "Contributing";
+"consent.notContributing" = "Not contributing";
+"consent.explanation" = "You can share your aquarium data with the Sabi Open Science project. This is a voluntary decision that you can change at any time. Your data is only shared with your explicit consent — synchronization and backup work without it.";
+"consent.grant" = "Enable contribution";
+"consent.revoke" = "Disable contribution";
+"consent.confirmRevokeTitle" = "Disable contribution?";
+"consent.confirmRevokeMessage" = "Your data will no longer be shared with the Open Science project. You can re-enable the contribution at any time.";
+"dataLocation.title" = "Where is my data?";
+"dataLocation.localTitle" = "On this device";
+"dataLocation.localDetail" = "All your data (tanks, fish, corals, measurements) is stored locally on this device. It always stays available — even without internet and without an account.";
+"dataLocation.syncTitle" = "Account & synchronization";
+"dataLocation.syncDetail" = "With an account, your data is additionally backed up in the Sabi cloud and synchronized across devices. This is a private copy — only you have access.";
+"dataLocation.accountState" = "Account";
+"dataLocation.accountLinked" = "Linked";
+"dataLocation.accountNotLinked" = "Not linked";
+"dataLocation.openScienceTitle" = "Open Science contribution";
+"dataLocation.openScienceDetail" = "If you wish, you can additionally share your data with the Sabi Open Science project. This is a separate, voluntary decision — independent of account and synchronization.";
+"dataLocation.manage" = "You can enable or disable the Open Science contribution at any time in the account settings.";
+"tankList.dataLocation" = "Where is my data?";

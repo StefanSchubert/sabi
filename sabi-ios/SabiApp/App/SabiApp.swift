@@ -181,6 +181,14 @@ final class AppEnvironment {
             deviceId: deviceId)
     }
 
+    /// US7 (T081): builds the consent view model for this device — nil when
+    /// the store is unavailable. The VM is main-actor bound; consent writes
+    /// are UI-driven and serialized.
+    func makeConsentViewModel() -> ConsentViewModel? {
+        guard let db else { return nil }
+        return ConsentViewModel(service: ConsentService(db: db))
+    }
+
     /// Stops the sync engine (FR-023) and closes the database cleanly
     /// (WAL checkpointed, `-wal` removed).
     func shutdown() {

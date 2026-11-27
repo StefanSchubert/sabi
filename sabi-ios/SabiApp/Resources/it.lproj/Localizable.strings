@@ -255,3 +255,25 @@
 "import.status.partial" = "Importazione completata: alcuni record già presenti o mancanti nel file";
 "import.failed" = "Importazione non riuscita";
 "tankList.export" = "Esporta e importa";
+
+# US7: Open Science consent + data location (FR-052/053/054)
+"consent.title" = "Open Science";
+"consent.contributing" = "Contributo attivo";
+"consent.notContributing" = "Nessun contributo";
+"consent.explanation" = "Puoi condividere i dati del tuo acquario con il progetto Sabi Open Science. È una decisione volontaria che puoi modificare in qualsiasi momento. I tuoi dati vengono condivisi solo con il tuo consenso esplicito — la sincronizzazione e il backup funzionano senza.";
+"consent.grant" = "Attiva contributo";
+"consent.revoke" = "Disattiva contributo";
+"consent.confirmRevokeTitle" = "Disattivare il contributo?";
+"consent.confirmRevokeMessage" = "I tuoi dati non verranno più condivisi con il progetto Open Science. Puoi riattivare il contributo in qualsiasi momento.";
+"dataLocation.title" = "Dove sono i miei dati?";
+"dataLocation.localTitle" = "Su questo dispositivo";
+"dataLocation.localDetail" = "Tutti i tuoi dati (acquari, pesci, coralli, misurazioni) sono salvati localmente su questo dispositivo. Restano sempre disponibili — anche senza internet e senza account.";
+"dataLocation.syncTitle" = "Account e sincronizzazione";
+"dataLocation.syncDetail" = "Con un account, i tuoi dati vengono inoltre salvati nel cloud Sabi e sincronizzati tra i dispositivi. È una copia privata — solo tu ha accesso.";
+"dataLocation.accountState" = "Account";
+"dataLocation.accountLinked" = "Collegato";
+"dataLocation.accountNotLinked" = "Non collegato";
+"dataLocation.openScienceTitle" = "Contributo Open Science";
+"dataLocation.openScienceDetail" = "Se vuoi, puoi condividere i tuoi dati anche con il progetto Sabi Open Science. È una decisione volontaria e indipendente da account e sincronizzazione.";
+"dataLocation.manage" = "Puoi attivare o disattivare il contributo Open Science in qualsiasi momento nelle impostazioni dell'account.";
+"tankList.dataLocation" = "Dove sono i miei dati?";

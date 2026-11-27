@@ -44,6 +44,7 @@ struct TankListView: View {
     @State private var showingCreateForm = false
     @State private var showingAccount = false
     @State private var showingExport = false
+    @State private var showingDataLocation = false
 
     var body: some View {
         List {
@@ -93,6 +94,16 @@ struct TankListView: View {
                         systemImage: "square.and.arrow.up")
                 }
                 .accessibilityIdentifier("tankList.export")
+                // US7 (T082): "Where is my data?" — reachable in ANY state
+                // (signed out or in), explains the three separated states.
+                Button {
+                    showingDataLocation = true
+                } label: {
+                    Label(
+                        String(localized: "tankList.dataLocation"),
+                        systemImage: "questionmark.circle")
+                }
+                .accessibilityIdentifier("tankList.dataLocation")
                 Button {
                     showingAccount = true
                 } label: {
@@ -117,6 +128,9 @@ struct TankListView: View {
         }
         .sheet(isPresented: $showingExport) {
             ExportView()
+        }
+        .sheet(isPresented: $showingDataLocation) {
+            DataLocationView()
         }
         .onAppear(perform: reload)
     }

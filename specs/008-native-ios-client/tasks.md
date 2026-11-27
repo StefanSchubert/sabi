@@ -234,14 +234,14 @@
 
 ### Tests for User Story 7 (written FIRST, must FAIL before implementation) ⚠️
 
-- [ ] T079 [P] [US7] Write unit tests in `sabi-ios/SabiAppTests/ConsentStateTests.swift`: local-only mode requests no consent (S0); sync runs without consent and implies no contribution (FR-052); grant records scope + timestamp, revocation takes effect (FR-053)
+- [X] T079 [P] [US7] Write unit tests in `sabi-ios/SabiAppTests/ConsentStateTests.swift`: local-only mode requests no consent (S0); sync runs without consent and implies no contribution (FR-052); grant records scope + timestamp, revocation takes effect (FR-053)
 
 ### Implementation for User Story 7
 
-- [ ] T080 [US7] Implement consent model + grant/revoke in `sabi-ios/SabiApp/Features/Consent/`: `consent_record` local writes synced via outbox to server `sync_consent`; scope + granted/revoked timestamps (FR-053, data-model.md §1.1)
-- [ ] T081 [US7] Implement consent UI in `sabi-ios/SabiApp/Features/Consent/`: grant/revoke open-science contribution, current state visible at a glance (FR-052)
-- [ ] T082 [US7] Implement "what data is where?" explanation screen in `sabi-ios/SabiApp/Features/Consent/`: plain-language description of local storage, account synchronization, open-science usage, and how to change each state (FR-054)
-- [ ] T083 [US7] Implement privacy state machine in `sabi-ios/SabiApp/Features/Account/`: `device_profile.privacy_state` transitions S0→S1 (sign-in), S1→S2 (consent granted), S2→S1 (revoked), S*→S0 (account unlinked — local data remains, FR-048)
+- [X] T080 [US7] Implement consent model + grant/revoke in `sabi-ios/SabiApp/Features/Consent/`: `consent_record` local writes synced via outbox to server `sync_consent`; scope + granted/revoked timestamps (FR-053, data-model.md §1.1)
+- [X] T081 [US7] Implement consent UI in `sabi-ios/SabiApp/Features/Consent/`: grant/revoke open-science contribution, current state visible at a glance (FR-052)
+- [X] T082 [US7] Implement "what data is where?" explanation screen in `sabi-ios/SabiApp/Features/Consent/`: plain-language description of local storage, account synchronization, open-science usage, and how to change each state (FR-054)
+- [X] T083 [US7] Implement privacy state machine in `sabi-ios/SabiApp/Features/Account/`: `device_profile.privacy_state` transitions S0→S1 (sign-in), S1→S2 (consent granted), S2→S1 (revoked), S*→S0 (account unlinked — local data remains, FR-048)
 
 **Checkpoint**: All user stories independently functional. Validate via quickstart.md Scenario 9 (consent part).
 

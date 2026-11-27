@@ -255,3 +255,25 @@
 "import.status.partial" = "Import terminé — certains enregistrements déjà présents ou manquants dans le fichier";
 "import.failed" = "Échec de l'importation";
 "tankList.export" = "Exporter et importer";
+
+# US7: Open Science consent + data location (FR-052/053/054)
+"consent.title" = "Open Science";
+"consent.contributing" = "Contribution active";
+"consent.notContributing" = "Aucune contribution";
+"consent.explanation" = "Vous pouvez partager vos données d'aquarium avec le projet Sabi Open Science. C'est une décision volontaire que vous pouvez modifier à tout moment. Vos données ne sont partagées qu'avec votre consentement explicite — la synchronisation et la sauvegarde fonctionnent sans.";
+"consent.grant" = "Activer la contribution";
+"consent.revoke" = "Désactiver la contribution";
+"consent.confirmRevokeTitle" = "Désactiver la contribution ?";
+"consent.confirmRevokeMessage" = "Vos données ne seront plus partagées avec le projet Open Science. Vous pouvez réactiver la contribution à tout moment.";
+"dataLocation.title" = "Où sont mes données ?";
+"dataLocation.localTitle" = "Sur cet appareil";
+"dataLocation.localDetail" = "Toutes vos données (aquariums, poissons, coraux, mesures) sont stockées localement sur cet appareil. Elles restent toujours disponibles — même sans internet et sans compte.";
+"dataLocation.syncTitle" = "Compte et synchronisation";
+"dataLocation.syncDetail" = "Avec un compte, vos données sont en outre sauvegardées dans le cloud Sabi et synchronisées entre les appareils. C'est une copie privée — seul vous y avez accès.";
+"dataLocation.accountState" = "Compte";
+"dataLocation.accountLinked" = "Lié";
+"dataLocation.accountNotLinked" = "Non lié";
+"dataLocation.openScienceTitle" = "Contribution Open Science";
+"dataLocation.openScienceDetail" = "Si vous le souhaitez, vous pouvez en outre partager vos données avec le projet Sabi Open Science. C'est une décision volontaire, indépendante du compte et de la synchronisation.";
+"dataLocation.manage" = "Vous pouvez activer ou désactiver la contribution Open Science à tout moment dans les paramètres du compte.";
+"tankList.dataLocation" = "Où sont mes données ?";

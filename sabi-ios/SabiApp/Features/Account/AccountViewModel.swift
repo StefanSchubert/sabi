@@ -97,6 +97,16 @@ final class AccountViewModel {
         tokenManager.signOut()
         if let database, let deviceId {
             try? AccountLink.delete(deviceId: deviceId, in: database)
+            // US7 (T083): unlink → S*→S0. The active open-science consent is
+            // revoked first, so a re-link starts WITHOUT an implicit
+            // contribution — the user grants again explicitly (FR-053). Local
+            // domain data stays on the device (FR-048).
+            do {
+                try ConsentService.revokeActiveOnUnlink(in: database)
+                try PrivacyStateManager.transition(deviceId: deviceId, to: .s0, in: database)
+            } catch {
+                E2EDebug.log("unlink privacy reset FAILED: \(error)")
+            }
         }
         refresh()
     }
@@ -126,6 +136,10 @@ final class AccountViewModel {
                     deviceId: deviceId,
                     userId: AccountLink.userId(forEmail: result.email),
                     in: database)
+                // US7 (T083): sign-in moves the privacy tier S0 → S1
+                // (account + sync). Best-effort: a storage failure must not
+                // undo the sign-in itself. Sync needs no consent (FR-052).
+                try PrivacyStateManager.transition(deviceId: deviceId, to: .s1, in: database)
             } catch {
                 E2EDebug.log("account link create FAILED: \(error)")
             }

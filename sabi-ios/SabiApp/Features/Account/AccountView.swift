@@ -14,6 +14,10 @@ struct AccountView: View {
     @Environment(\.dismiss) private var dismiss
     /// The merge review VM (US4) — one per `pendingMerge` episode.
     @State private var mergeModel: MergeReviewViewModel?
+    /// The consent VM (US7, T081) — one per account-sheet episode; nil in
+    /// local-only mode, where no consent UI exists at all (AS1).
+    @State private var consentModel: ConsentViewModel?
+    @State private var showingConsent = false
 
     var body: some View {
         Group {
@@ -58,6 +62,24 @@ struct AccountView: View {
                             .accessibilityIdentifier("account.email")
                     }
                 }
+                // US7 (T081): open-science consent — a separate, explicit opt-in,
+                // shown ONLY with a linked account (local-only mode has no
+                // consent UI at all, AS1). State visible at a glance (FR-052).
+                if let consentModel {
+                    Section {
+                        Button {
+                            showingConsent = true
+                        } label: {
+                            LabeledContent(String(localized: "consent.title")) {
+                                Text(consentModel.active != nil
+                                     ? String(localized: "consent.contributing")
+                                     : String(localized: "consent.notContributing"))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("account.consent")
+                    }
+                }
                 Section {
                     Button(String(localized: "account.signOut"), role: .destructive) {
                         env.account.signOut()
@@ -67,6 +89,16 @@ struct AccountView: View {
                 }
             }
             .navigationTitle(String(localized: "account.title"))
+            .onAppear {
+                if consentModel == nil {
+                    consentModel = env.makeConsentViewModel()
+                }
+            }
+        }
+        .sheet(isPresented: $showingConsent) {
+            if let consentModel {
+                ConsentView(model: consentModel)
+            }
         }
     }
 }

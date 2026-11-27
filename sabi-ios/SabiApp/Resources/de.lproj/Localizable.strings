@@ -255,3 +255,25 @@
 "import.status.partial" = "Import abgeschlossen – einige Datensätze bereits vorhanden oder in der Datei fehlend";
 "import.failed" = "Import fehlgeschlagen";
 "tankList.export" = "Export & Import";
+
+# US7: Open Science consent + data location (FR-052/053/054)
+"consent.title" = "Open Science";
+"consent.contributing" = "Beiträge aktiv";
+"consent.notContributing" = "Keine Beiträge";
+"consent.explanation" = "Du kannst deine Aquarium-Daten dem Sabi Open Science Projekt zur Verfügung stellen. Das ist eine freiwillige Entscheidung, die du jederzeit ändern kannst. Deine Daten werden nur mit deiner ausdrücklichen Zustimmung geteilt — Synchronisation und Backup funktionieren auch ohne.";
+"consent.grant" = "Beitrag aktivieren";
+"consent.revoke" = "Beitrag deaktivieren";
+"consent.confirmRevokeTitle" = "Beitrag deaktivieren?";
+"consent.confirmRevokeMessage" = "Deine Daten werden ab sofort nicht mehr dem Open Science Projekt zur Verfügung gestellt. Du kannst den Beitrag jederzeit wieder aktivieren.";
+"dataLocation.title" = "Wo sind meine Daten?";
+"dataLocation.localTitle" = "Auf diesem Gerät";
+"dataLocation.localDetail" = "Alle deine Daten (Aquarien, Fische, Korallen, Messwerte) werden lokal auf diesem Gerät gespeichert. Sie bleiben immer verfügbar — auch ohne Internet und ohne Konto.";
+"dataLocation.syncTitle" = "Konto & Synchronisation";
+"dataLocation.syncDetail" = "Mit einem Konto werden deine Daten zusätzlich in der Sabi Cloud gesichert und zwischen Geräten synchronisiert. Das ist eine private Kopie — nur du hast Zugriff.";
+"dataLocation.accountState" = "Konto";
+"dataLocation.accountLinked" = "Verknüpft";
+"dataLocation.accountNotLinked" = "Nicht verknüpft";
+"dataLocation.openScienceTitle" = "Open Science Beitrag";
+"dataLocation.openScienceDetail" = "Auf Wunsch kannst du deine Daten zusätzlich dem Sabi Open Science Projekt zur Verfügung stellen. Das ist eine separate, freiwillige Entscheidung — unabhängig von Konto und Synchronisation.";
+"dataLocation.manage" = "Du kannst den Open Science Beitrag in den Konto-Einstellungen jederzeit aktivieren oder deaktivieren.";
+"tankList.dataLocation" = "Wo sind meine Daten?";
