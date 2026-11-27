@@ -253,7 +253,7 @@
 
 - [x] T084 [P] Implement M6 versioned CRUD routes `/api/v1/…` for the existing endpoints in `sabi-server/src/main/java/de/bluewhale/sabi/rest/controller/` (UUID-based, delegating to the same services) and add deprecation signalling (`Deprecation: true`, `Sunset: <date>`) to the legacy unversioned routes (FR-042/FR-043, research R12)
 - [x] T085 [P] Configure multi-version OpenAPI in `sabi-server/src/main/resources/application.yml` (springdoc): one document per active version (`/v3/api-docs/v1/sync`, `/v3/api-docs/v1`) plus a root index (FR-044, constitution III)
-- [ ] T086 [P] Write ADRs for the major architectural decisions (sync service architecture, UUID identity migration incl. dual-ID alias layer, conflict model, legacy-route coexistence) per spec A6/A10 and constitution VII
+- [x] T086 [P] Write ADRs for the major architectural decisions (sync service architecture, UUID identity migration incl. dual-ID alias layer, conflict model, legacy-route coexistence) per spec A6/A10 and constitution VII
 - [ ] T087 Implement the standardized interruption suite in `sabi-ios/SabiAppUITests/InterruptionSuite.swift`: 100 randomized runs — app termination, network loss, low-battery shutdown at arbitrary sync points; assert zero records lost or corrupted (SC-004)
 - [ ] T088 Implement concurrency + multi-client round-trip tests in `sabi-ios/SabiAppUITests/` (app + webclient modifying the same entities): assert C1 auto-merge, C2/C3 user-assisted resolution, convergence to identical entity set, zero silent overwrites (SC-005)
 - [ ] T089 Implement protocol version-mismatch tests: old client vs. new server and vice versa → HTTP 426, graceful "update required" message, no data corruption (spec edge case, FR-032)
