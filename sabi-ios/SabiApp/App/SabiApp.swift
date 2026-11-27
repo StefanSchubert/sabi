@@ -81,6 +81,9 @@ final class AppEnvironment {
             E2EDebug.log("boot FAILED: \(error)")
         }
         db = openedDatabase
+        #if DEBUG
+        Self.runDeviceMoveHooks(openedDatabase)   // T075: -ExportTo / -ImportFrom
+        #endif
         tokenManager = TokenManager(store: CredentialStore())
         account = AccountViewModel(
             tokenManager: tokenManager,
@@ -194,6 +197,45 @@ final class AppEnvironment {
         guard CommandLine.arguments.contains("-ResetLocalStore") else { return }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.removeItem(at: base.appendingPathComponent("Sabi", isDirectory: true))
+    }
+
+    /// Test-only device-move hooks (T075): XCUI cannot move files between app
+    /// instances, so the tests transfer the export file through absolute paths
+    /// in the simulator's shared filesystem:
+    /// - `-ExportTo <path>`: export the current local store to `path`.
+    /// - `-ImportFrom <path>`: import that file into the (fresh) local store
+    ///   and persist the per-category outcome — `ExportView` displays it for
+    ///   verification (US6 AS2).
+    /// DEBUG only — never active in release builds.
+    static func runDeviceMoveHooks(_ db: AppDatabase?) {
+        guard let db else { return }
+        if let path = launchArgumentValue("-ExportTo") {
+            do {
+                try AiJsonExporter().export(from: db.dbQueue)
+                    .write(to: URL(fileURLWithPath: path))
+            } catch {
+                E2EDebug.log("device-move hook: export FAILED \(error)")
+            }
+        }
+        if let path = launchArgumentValue("-ImportFrom") {
+            do {
+                let data = try Data(contentsOf: URL(fileURLWithPath: path))
+                let result = try AiJsonImporter().importData(data, into: db.dbQueue)
+                ImportSummary.persist(ImportSummary(
+                    fileCounts: AiJsonImporter.declaredSummary(from: data),
+                    imported: result.imported,
+                    skippedExisting: result.skippedExisting))
+            } catch {
+                E2EDebug.log("device-move hook: import FAILED \(error)")
+            }
+        }
+    }
+
+    /// The argument value following `flag` in the launch arguments (test hooks).
+    static func launchArgumentValue(_ flag: String) -> String? {
+        let args = CommandLine.arguments
+        guard let index = args.firstIndex(of: flag), index + 1 < args.count else { return nil }
+        return args[index + 1]
     }
 }
 

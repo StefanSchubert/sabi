@@ -240,3 +240,18 @@
 "merge.cancelled.title" = "Review cancelled";
 "merge.cancelled.text" = "Sync stays disabled. Your local data is unchanged — you can retry the review anytime.";
 "merge.failed.title" = "Review failed";
+
+# US6 — Export & Import (T078)
+"export.title" = "Export & Import";
+"export.section" = "Export";
+"export.button" = "Export all data";
+"export.fileReady" = "File ready to share";
+"export.share" = "Share file";
+"export.failed" = "Export failed";
+"import.section" = "Import";
+"import.button" = "Import from file";
+"importCounts.header" = "Local count / count in file";
+"import.status.all" = "All data restored — counts match the file";
+"import.status.partial" = "Import finished — some records already present or missing from the file";
+"import.failed" = "Import failed";
+"tankList.export" = "Export & Import";

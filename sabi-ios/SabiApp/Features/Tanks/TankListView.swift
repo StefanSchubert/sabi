@@ -43,6 +43,7 @@ struct TankListView: View {
     @State private var conflictCount: Int = 0
     @State private var showingCreateForm = false
     @State private var showingAccount = false
+    @State private var showingExport = false
 
     var body: some View {
         List {
@@ -85,6 +86,14 @@ struct TankListView: View {
                 }
                 .accessibilityIdentifier("tankList.syncStatus")
                 Button {
+                    showingExport = true
+                } label: {
+                    Label(
+                        String(localized: "tankList.export"),
+                        systemImage: "square.and.arrow.up")
+                }
+                .accessibilityIdentifier("tankList.export")
+                Button {
                     showingAccount = true
                 } label: {
                     Label(
@@ -105,6 +114,9 @@ struct TankListView: View {
         }
         .sheet(isPresented: $showingAccount) {
             AccountView()
+        }
+        .sheet(isPresented: $showingExport) {
+            ExportView()
         }
         .onAppear(perform: reload)
     }

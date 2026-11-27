@@ -21,6 +21,15 @@ enum DomainRowDocument {
 
     /// Encodes the row of table `table` (fetched with `SELECT *`) to compact JSON.
     static func encode(table: String, row: Row) throws -> Data {
+        let document = try object(for: row)
+        return try JSONSerialization.data(withJSONObject: document)
+    }
+
+    /// The canonical document of a row as a nested object — for embedding in
+    /// composite documents (the AI-JSON export nests entity documents under
+    /// their aquarium, contracts/export-format.md §1). Same mapping rules as
+    /// `encode`.
+    static func object(for row: Row) throws -> [String: Any] {
         var document: [String: Any] = [:]
         for column in row.columnNames {
             let value = row[column]
@@ -35,7 +44,7 @@ enum DomainRowDocument {
                 }
             }
         }
-        return try JSONSerialization.data(withJSONObject: document)
+        return document
     }
 
     /// The canonical document of the entity's current row, or nil when the row

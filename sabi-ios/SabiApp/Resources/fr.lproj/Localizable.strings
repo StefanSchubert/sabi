@@ -240,3 +240,18 @@
 "merge.cancelled.title" = "Révision annulée";
 "merge.cancelled.text" = "La synchronisation reste désactivée. Vos données locales sont inchangées — vous pouvez relancer la révision à tout moment.";
 "merge.failed.title" = "La révision a échoué";
+
+# US6 — Export & Import (T078)
+"export.title" = "Exporter et importer";
+"export.section" = "Exporter";
+"export.button" = "Exporter toutes les données";
+"export.fileReady" = "Fichier prêt à partager";
+"export.share" = "Partager le fichier";
+"export.failed" = "Échec de l'exportation";
+"import.section" = "Importer";
+"import.button" = "Importer depuis un fichier";
+"importCounts.header" = "Nombre local / nombre dans le fichier";
+"import.status.all" = "Toutes les données restaurées — les compteurs correspondent au fichier";
+"import.status.partial" = "Import terminé — certains enregistrements déjà présents ou manquants dans le fichier";
+"import.failed" = "Échec de l'importation";
+"tankList.export" = "Exporter et importer";

@@ -213,14 +213,14 @@
 
 ### Tests for User Story 6 (written FIRST, must FAIL before implementation) ⚠️
 
-- [ ] T074 [P] [US6] Write unit tests in `sabi-ios/SabiAppTests/ExportImportTests.swift`: export/import round-trip with 100 % record-level fidelity; interrupted import retried without duplication or corruption (FR-056); importer accepts both 1.x (numeric-ID) and 2.x (UUID) documents (contracts/export-format.md §3)
-- [ ] T075 [P] [US6] Write UI test in `sabi-ios/SabiAppUITests/DeviceMoveTests.swift`: export on A → import on B → per-category counts match; edit + re-export round-trips (SC-007)
+- [X] T074 [P] [US6] Write unit tests in `sabi-ios/SabiAppTests/ExportImportTests.swift`: export/import round-trip with 100 % record-level fidelity; interrupted import retried without duplication or corruption (FR-056); importer accepts both 1.x (numeric-ID) and 2.x (UUID) documents (contracts/export-format.md §3)
+- [X] T075 [P] [US6] Write UI test in `sabi-ios/SabiAppUITests/DeviceMoveTests.swift`: export on A → import on B → per-category counts match; edit + re-export round-trips (SC-007)
 
 ### Implementation for User Story 6
 
-- [ ] T076 [US6] Implement AI-JSON exporter in `sabi-ios/SabiApp/Export/AiJsonExporter.swift`: complete local dataset → `ReefDataExportTo` shape with `_meta` (`exportedAt`, `sabiSchemaVersion`) and nested aquariums (contracts/export-format.md §1, FR-007)
-- [ ] T077 [US6] Implement AI-JSON importer in `sabi-ios/SabiApp/Export/AiJsonImporter.swift`: idempotent + resumable (transactions per aquarium, upsert by UUID); import never auto-enqueues outbox records (contracts/export-format.md §4)
-- [ ] T078 [US6] Implement export/import UI in `sabi-ios/SabiApp/Features/Export/`: file share sheet, per-category record counts shown after import for verification (US6 AS2)
+- [X] T076 [US6] Implement AI-JSON exporter in `sabi-ios/SabiApp/Export/AiJsonExporter.swift`: complete local dataset → `ReefDataExportTo` shape with `_meta` (`exportedAt`, `sabiSchemaVersion`) and nested aquariums (contracts/export-format.md §1, FR-007)
+- [X] T077 [US6] Implement AI-JSON importer in `sabi-ios/SabiApp/Export/AiJsonImporter.swift`: idempotent + resumable (transactions per aquarium, upsert by UUID); import never auto-enqueues outbox records (contracts/export-format.md §4)
+- [X] T078 [US6] Implement export/import UI in `sabi-ios/SabiApp/Features/Export/`: file share sheet, per-category record counts shown after import for verification (US6 AS2)
 
 **Checkpoint**: US6 complete. Validate via quickstart.md Scenario 8.
 
