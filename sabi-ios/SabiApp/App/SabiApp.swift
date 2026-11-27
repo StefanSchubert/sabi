@@ -54,6 +54,12 @@ final class AppEnvironment {
     /// nil when signed out or the request fails; the local value still shows.
     private(set) var serverLastSync: (@Sendable () async -> Date?)?
 
+    /// The sync client (US4) — shared by the engine AND the merge review, so
+    /// both resolve tokens through the same (gated) provider.
+    private(set) var syncClient: SyncClient?
+    /// The negotiated-session cache (FR-032) — shared by the push/pull seams.
+    private(set) var sessionCache: SyncSessionCache?
+
     /// Token lifecycle (FR-047) — also gates background-sync scheduling.
     private let tokenManager: TokenManager
 
@@ -61,25 +67,33 @@ final class AppEnvironment {
         #if DEBUG
         Self.resetLocalStoreIfRequested()
         #endif
+        // Local mirror of `db`: the stored property may not be READ until all
+        // stored properties are initialized (the account VM needs it below).
+        var openedDatabase: AppDatabase?
         do {
             let database = try AppDatabase()
             // Best-effort: seeding must not block a read-only boot (AS7).
             try? ReferenceSeeder.seed(database)
-            db = database
+            openedDatabase = database
             E2EDebug.log("boot: db opened")
         } catch {
             bootError = LocalStoreErrorMapper.map(error)
             E2EDebug.log("boot FAILED: \(error)")
         }
+        db = openedDatabase
         tokenManager = TokenManager(store: CredentialStore())
         account = AccountViewModel(
             tokenManager: tokenManager,
             authClient: AuthClient(baseURL: AppConfig.backendBaseURL, transport: URLSessionTransport()),
-            google: UnconfiguredGoogleIdTokenProvider())
+            google: UnconfiguredGoogleIdTokenProvider(),
+            database: openedDatabase)
 
         // Sync engine (FR-016): the token provider captures the TokenManager
         // VALUE (Sendable) — it resolves/renews the Bearer token per cycle;
         // nil = stay local-only, local data untouched (FR-014/FR-047).
+        // US4 AS6: the gate blocks sync while a merge review is pending or
+        // cancelled; a DB failure stays local-only. Legacy sessions (no link
+        // row) stay open (SC-006).
         if let db, let deviceId = try? DeviceIdentity.deviceId(in: db) {
             // Capture the TokenManager VALUE (Sendable) — it resolves/renews
             // the Bearer token per cycle; nil = stay local-only (FR-014/FR-047).
@@ -87,8 +101,13 @@ final class AppEnvironment {
             let client = SyncClient(
                 baseURL: AppConfig.backendBaseURL,
                 transport: URLSessionTransport(),
-                tokenProvider: { await tokenManager.ensureToken(online: true) })
+                tokenProvider: {
+                    guard (try? SyncGate.isOpen(deviceId: deviceId, in: db)) == true else { return nil }
+                    return await tokenManager.ensureToken(online: true)
+                })
             let sessionCache = SyncSessionCache()
+            syncClient = client
+            self.sessionCache = sessionCache
             let prober = TCPBackendProber.forBackend()
             // US5: the status surface reads the shared monitor; the engine's
             // restoration trigger probes the SAME host (FR-040, one prober).
@@ -102,7 +121,10 @@ final class AppEnvironment {
                 pullEngine: InitialSyncEngine(
                     puller: ClientPuller(client: client, sessionCache: sessionCache, deviceId: deviceId),
                     db: db),
-                tokenProvider: { await tokenManager.ensureToken(online: true) },
+                tokenProvider: {
+                    guard (try? SyncGate.isOpen(deviceId: deviceId, in: db)) == true else { return nil }
+                    return await tokenManager.ensureToken(online: true)
+                },
                 networkChanges: NWPathMonitorSource(),
                 isBackendReachable: { await prober.probe() },
                 categories: SyncCategories.all,
@@ -140,6 +162,20 @@ final class AppEnvironment {
     func scheduleBackgroundSync() {
         guard tokenManager.credentials != nil else { return }
         BackgroundSync.schedule()
+    }
+
+    /// US4 (T072): builds the merge review view model for this device — nil
+    /// when the store, the device identity, or the sync client is unavailable.
+    /// The VM stays engine-free: after a successful review the caller triggers
+    /// the first normal sync cycle (`SyncEngine.requestSync(.userRequest)`).
+    func makeMergeReviewViewModel() -> MergeReviewViewModel? {
+        guard let db, let deviceId = try? DeviceIdentity.deviceId(in: db),
+              let client = syncClient, let sessionCache else { return nil }
+        return MergeReviewViewModel(
+            client: client,
+            pushEngine: PushEngine(db: db, pusher: ClientPusher(client: client, sessionCache: sessionCache)),
+            database: db,
+            deviceId: deviceId)
     }
 
     /// Stops the sync engine (FR-023) and closes the database cleanly

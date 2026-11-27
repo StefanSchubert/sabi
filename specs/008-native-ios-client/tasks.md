@@ -190,16 +190,16 @@
 
 ### Tests for User Story 4 (written FIRST, must FAIL before implementation) ⚠️
 
-- [ ] T067 [P] [US4] Write unit tests in `sabi-ios/SabiAppTests/MergeReviewTests.swift`: empty server → upload without review (US4 AS1); disjoint data → union with summary (AS2); suspected duplicates resolved per decision with single stable identity (AS3/AS4); cancelled review → sync disabled, local data untouched (AS6)
-- [ ] T068 [P] [US4] Write JUnit tests in `sabi-server/src/test/java/de/bluewhale/sabi/services/sync/MergeServiceTest.java`: ownership enforced, candidate detection returns both snapshots, resolution outcomes (keep_local/keep_remote/keep_both/merge_fields) applied correctly
+- [X] T067 [P] [US4] Write unit tests in `sabi-ios/SabiAppTests/MergeReviewTests.swift`: empty server → upload without review (US4 AS1); disjoint data → union with summary (AS2); suspected duplicates resolved per decision with single stable identity (AS3/AS4); cancelled review → sync disabled, local data untouched (AS6)
+- [X] T068 [P] [US4] Write JUnit tests in `sabi-server/src/test/java/de/bluewhale/sabi/services/sync/MergeServiceTest.java`: ownership enforced, candidate detection returns both snapshots, resolution outcomes (keep_local/keep_remote/keep_both/merge_fields) applied correctly
 
 ### Implementation for User Story 4
 
-- [ ] T069 [US4] Implement backend `POST /api/v1/sync/merge/candidates` in `sabi-server/src/main/java/de/bluewhale/sabi/services/sync/MergeService.java`: duplicate detection by deterministic keys (e.g. species + tank name, measurement fingerprints) — detection ONLY, server never merges automatically (contracts/sync-api.md §merge)
-- [ ] T070 [US4] Implement backend `POST /api/v1/sync/merge/resolve` in `sabi-server/src/main/java/de/bluewhale/sabi/services/sync/MergeService.java`: apply user decisions — surviving record keeps ONE stable UUID on both clients, loser becomes a tombstone; `merge_fields` performs field-level merge (US4 AS4)
-- [ ] T071 [US4] Implement account-link state machine in `sabi-ios/SabiApp/Features/Account/`: `pending_merge → active` (confirmed) | `pending_merge → cancelled` (sync stays disabled, local data untouched — US4 AS6)
-- [ ] T072 [US4] Implement merge review UI in `sabi-ios/SabiApp/Features/MergeReview/`: suspected duplicates presented with both versions, per-candidate decision (keep local / keep remote / keep both / merge fields)
-- [ ] T073 [US4] Implement field-level comparison view in `sabi-ios/SabiApp/Features/MergeReview/`: side-by-side differing fields with per-field pick (US4 AS4)
+- [X] T069 [US4] Implement backend `POST /api/v1/sync/merge/candidates` in `sabi-server/src/main/java/de/bluewhale/sabi/services/sync/MergeService.java`: duplicate detection by deterministic keys (e.g. species + tank name, measurement fingerprints) — detection ONLY, server never merges automatically (contracts/sync-api.md §merge)
+- [X] T070 [US4] Implement backend `POST /api/v1/sync/merge/resolve` in `sabi-server/src/main/java/de/bluewhale/sabi/services/sync/MergeService.java`: apply user decisions — surviving record keeps ONE stable UUID on both clients, loser becomes a tombstone; `merge_fields` performs field-level merge (US4 AS4)
+- [X] T071 [US4] Implement account-link state machine in `sabi-ios/SabiApp/Features/Account/`: `pending_merge → active` (confirmed) | `pending_merge → cancelled` (sync stays disabled, local data untouched — US4 AS6)
+- [X] T072 [US4] Implement merge review UI in `sabi-ios/SabiApp/Features/MergeReview/`: suspected duplicates presented with both versions, per-candidate decision (keep local / keep remote / keep both / merge fields)
+- [X] T073 [US4] Implement field-level comparison view in `sabi-ios/SabiApp/Features/MergeReview/`: side-by-side differing fields with per-field pick (US4 AS4)
 
 **Checkpoint**: US4 complete (milestone M4). Validate via quickstart.md Scenario 6.
 

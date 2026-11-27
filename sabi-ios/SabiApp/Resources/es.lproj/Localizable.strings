@@ -216,3 +216,27 @@
 "conflicts.useServerVersion" = "Usar versión del servidor";
 "conflicts.applySelection" = "Aplicar selección";
 "conflicts.resolve" = "Resolver";
+
+/* Merge review (US4, T073) */
+"merge.title" = "Revisión de fusiones";
+"merge.preparing" = "Subiendo tus cambios…";
+"merge.applying" = "Aplicando tus decisiones…";
+"merge.intro" = "Hemos encontrado posibles duplicados entre tus datos locales y el servidor. No se cambiará nada hasta que apliques tus decisiones.";
+"merge.yourVersion" = "Tu versión";
+"merge.serverVersion" = "Versión del servidor";
+"merge.decision" = "Decisión";
+"merge.keepLocal" = "Conservar mi versión";
+"merge.keepRemote" = "Conservar versión del servidor";
+"merge.keepBoth" = "Conservar ambas";
+"merge.mergeFields" = "Fusionar campos";
+"merge.apply" = "Aplicar decisiones";
+"merge.retry" = "Reintentar";
+"merge.done.title" = "Todo listo";
+"merge.done.text" = "Tu cuenta está vinculada. La sincronización continúa en segundo plano.";
+"merge.summary.uploaded" = "Cambios subidos";
+"merge.summary.merged" = "Pares resueltos";
+"merge.summary.openConflicts" = "Conflictos abiertos";
+"merge.continue" = "Continuar";
+"merge.cancelled.title" = "Revisión cancelada";
+"merge.cancelled.text" = "La sincronización sigue desactivada. Tus datos locales no han cambiado: puedes reintentar la revisión en cualquier momento.";
+"merge.failed.title" = "La revisión ha fallado";

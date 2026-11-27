@@ -216,3 +216,27 @@
 "conflicts.useServerVersion" = "Use server version";
 "conflicts.applySelection" = "Apply selection";
 "conflicts.resolve" = "Resolve";
+
+/* Merge review (US4, T073) */
+"merge.title" = "Merge review";
+"merge.preparing" = "Uploading your changes…";
+"merge.applying" = "Applying your decisions…";
+"merge.intro" = "We found possible duplicates between your local data and the server. Nothing is changed until you apply your decisions.";
+"merge.yourVersion" = "Your version";
+"merge.serverVersion" = "Server version";
+"merge.decision" = "Decision";
+"merge.keepLocal" = "Keep my version";
+"merge.keepRemote" = "Keep server version";
+"merge.keepBoth" = "Keep both";
+"merge.mergeFields" = "Merge fields";
+"merge.apply" = "Apply decisions";
+"merge.retry" = "Retry";
+"merge.done.title" = "All set";
+"merge.done.text" = "Your account is linked. Syncing continues in the background.";
+"merge.summary.uploaded" = "Uploaded changes";
+"merge.summary.merged" = "Resolved pairs";
+"merge.summary.openConflicts" = "Open conflicts";
+"merge.continue" = "Continue";
+"merge.cancelled.title" = "Review cancelled";
+"merge.cancelled.text" = "Sync stays disabled. Your local data is unchanged — you can retry the review anytime.";
+"merge.failed.title" = "Review failed";

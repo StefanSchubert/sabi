@@ -94,4 +94,26 @@ public interface SyncChangeLogRepository extends JpaRepository<SyncChangeLogEnti
                           @Param("entityType") String entityType,
                           @Param("entityUuid") String entityUuid);
 
+    /**
+     * The newest change-log row of EVERY entity of one user (US4 merge detection):
+     * the row with the MAX(id) per {@code (entityType, entityUuid)}. A row with
+     * {@code op = 'delete'} marks a tombstoned entity; anything else is live and its
+     * payload is the current document.
+     */
+    @Query("SELECT e FROM SyncChangeLogEntity e WHERE e.userId = :userId AND e.id IN (" +
+            "SELECT MAX(e2.id) FROM SyncChangeLogEntity e2 WHERE e2.userId = :userId " +
+            "GROUP BY e2.entityType, e2.entityUuid)")
+    List<SyncChangeLogEntity> findLatestRowPerEntity(@Param("userId") Long userId);
+
+    /**
+     * The FIRST change-sequence (MIN(id)) per {@code (entityType, entityUuid)} of one
+     * user (US4 merge detection) — the age of the entity, used to label the older
+     * copy as {@code serverEntityUuid} and the newer one as {@code localEntityUuid}.
+     *
+     * @return rows of {@code [entityType (String), entityUuid (String), firstSeq (Long)]}
+     */
+    @Query("SELECT e.entityType, e.entityUuid, MIN(e.id) FROM SyncChangeLogEntity e " +
+            "WHERE e.userId = :userId GROUP BY e.entityType, e.entityUuid")
+    List<Object[]> findFirstSeqPerEntity(@Param("userId") Long userId);
+
 }

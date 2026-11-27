@@ -8,6 +8,10 @@ package de.bluewhale.sabi.rest.controller.sync;
 import de.bluewhale.sabi.model.sync.SyncAckRequestTo;
 import de.bluewhale.sabi.model.sync.SyncAckResponseTo;
 import de.bluewhale.sabi.model.sync.SyncChangesResponseTo;
+import de.bluewhale.sabi.model.sync.SyncMergeCandidatesRequestTo;
+import de.bluewhale.sabi.model.sync.SyncMergeCandidatesResponseTo;
+import de.bluewhale.sabi.model.sync.SyncMergeResolveRequestTo;
+import de.bluewhale.sabi.model.sync.SyncMergeResolveResponseTo;
 import de.bluewhale.sabi.model.sync.SyncPushRequestTo;
 import de.bluewhale.sabi.model.sync.SyncPushResponseTo;
 import de.bluewhale.sabi.model.sync.SyncReferenceResponseTo;
@@ -15,6 +19,7 @@ import de.bluewhale.sabi.model.sync.SyncSessionRequestTo;
 import de.bluewhale.sabi.model.sync.SyncSessionResponseTo;
 import de.bluewhale.sabi.model.sync.SyncStatusResponseTo;
 import de.bluewhale.sabi.services.sync.ChangePullService;
+import de.bluewhale.sabi.services.sync.MergeService;
 import de.bluewhale.sabi.services.sync.PushService;
 import de.bluewhale.sabi.services.sync.ReferenceService;
 import de.bluewhale.sabi.services.sync.SyncAckService;
@@ -62,18 +67,22 @@ public class SyncController {
 
     private final SyncAckService syncAckService;
 
+    private final MergeService mergeService;
+
     public SyncController(SyncSessionService syncSessionService,
                           ChangePullService changePullService,
                           ReferenceService referenceService,
                           PushService pushService,
                           SyncStatusService syncStatusService,
-                          SyncAckService syncAckService) {
+                          SyncAckService syncAckService,
+                          MergeService mergeService) {
         this.syncSessionService = syncSessionService;
         this.changePullService = changePullService;
         this.referenceService = referenceService;
         this.pushService = pushService;
         this.syncStatusService = syncStatusService;
         this.syncAckService = syncAckService;
+        this.mergeService = mergeService;
     }
 
     /**
@@ -195,6 +204,53 @@ public class SyncController {
                         "Authentication required");
             }
             SyncAckResponseTo response = syncAckService.ack(principal.getName(), request);
+            return ResponseEntity.ok(response);
+        } catch (SyncApiException e) {
+            return problemResponse(e);
+        }
+    }
+
+    /**
+     * Detects suspected duplicates for the account-linking merge review (contracts/sync-api.md,
+     * US4): groups the user's live entities by deterministic similarity keys and returns both
+     * versions per pair. Detection only — the server never merges automatically (FR-035).
+     * The device must be linked to the JWT user (403 {@code SYNC_UNKNOWN_DEVICE}).
+     */
+    @Operation(summary = "Detect suspected duplicates for the account-linking merge review (US4)")
+    @PostMapping(value = "/merge/candidates", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> mergeCandidates(@Valid @RequestBody SyncMergeCandidatesRequestTo request, Principal principal) {
+        try {
+            if (principal == null || principal.getName() == null) {
+                // Unreachable while the security chain requires authentication for /api/**,
+                // but keep the contract's 401 behavior explicit and PII-free.
+                throw new SyncApiException(HttpStatus.UNAUTHORIZED, "SYNC_UNAUTHORIZED",
+                        "Authentication required");
+            }
+            SyncMergeCandidatesResponseTo response = mergeService.candidates(principal.getName(), request);
+            return ResponseEntity.ok(response);
+        } catch (SyncApiException e) {
+            return problemResponse(e);
+        }
+    }
+
+    /**
+     * Applies the user's merge decisions (contracts/sync-api.md, US4): keep_local /
+     * keep_remote tombstone the losing copy, keep_both keeps both (C1), merge_fields
+     * merges into the LOCAL uuid (one stable identity on both clients). Per-resolution
+     * {@code applied} flag; the response carries the remaining open conflicts. A
+     * cancelled review sends no request — the link stays pending_merge/cancelled locally.
+     */
+    @Operation(summary = "Apply the user's merge decisions (US4, one stable identity per resolved pair)")
+    @PostMapping(value = "/merge/resolve", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> mergeResolve(@Valid @RequestBody SyncMergeResolveRequestTo request, Principal principal) {
+        try {
+            if (principal == null || principal.getName() == null) {
+                // Unreachable while the security chain requires authentication for /api/**,
+                // but keep the contract's 401 behavior explicit and PII-free.
+                throw new SyncApiException(HttpStatus.UNAUTHORIZED, "SYNC_UNAUTHORIZED",
+                        "Authentication required");
+            }
+            SyncMergeResolveResponseTo response = mergeService.resolve(principal.getName(), request);
             return ResponseEntity.ok(response);
         } catch (SyncApiException e) {
             return problemResponse(e);

@@ -323,6 +323,102 @@ struct SyncClient: Sendable {
         }
     }
 
+    // MARK: - Merge review (US4)
+
+    /// Detects suspected duplicates for the account-linking merge review
+    /// (contracts/sync-api.md §merge). No session/version header — the review
+    /// runs before the device's first negotiated sync session (like `startSession`).
+    func mergeCandidates(deviceId: String) async throws -> MergeCandidatesResponse {
+        let body = try JSONSerialization.data(withJSONObject: ["deviceId": deviceId])
+        let request = try await authorizedRequest(
+            url: baseURL.appendingPathComponent("api/v1/sync/merge/candidates"),
+            method: "POST", version: nil, body: body)
+
+        let (data, response) = try await send(request)
+        try checkStatus(response, data: data)
+
+        struct CandidateDTO: Decodable {
+            let localEntityUuid: String
+            let serverEntityUuid: String
+            let entityType: String
+            let similarity: String
+            let localSnapshot: JSONValue?
+            let serverSnapshot: JSONValue?
+        }
+        struct CandidatesDTO: Decodable {
+            let candidates: [CandidateDTO]
+        }
+        do {
+            let dto = try JSONDecoder().decode(CandidatesDTO.self, from: data)
+            return MergeCandidatesResponse(
+                candidates: dto.candidates.map { candidate in
+                    MergeCandidate(
+                        localEntityUuid: candidate.localEntityUuid,
+                        serverEntityUuid: candidate.serverEntityUuid,
+                        entityType: candidate.entityType,
+                        similarity: candidate.similarity,
+                        localSnapshot: candidate.localSnapshot,
+                        serverSnapshot: candidate.serverSnapshot)
+                })
+        } catch {
+            throw SyncError.invalidResponse("merge candidates response not decodable")
+        }
+    }
+
+    /// Applies the user's merge decisions verbatim (contracts/sync-api.md §merge).
+    /// No session/version header (see `mergeCandidates`). Per-resolution `applied`
+    /// flag; the response carries the remaining open conflicts (server recount).
+    func mergeResolve(deviceId: String, resolutions: [MergeResolution]) async throws -> MergeResolveResponse {
+        var bodyResolutions = [[String: Any]]()
+        for resolution in resolutions {
+            var json: [String: Any] = [
+                "localEntityUuid": resolution.localEntityUuid,
+                "serverEntityUuid": resolution.serverEntityUuid,
+                "decision": resolution.decision.rawValue]
+            // Omitted for the other decisions (the server ignores it there).
+            if !resolution.fieldMerges.isEmpty {
+                json["fieldMerges"] = resolution.fieldMerges
+            }
+            bodyResolutions.append(json)
+        }
+        let body = try JSONSerialization.data(withJSONObject: [
+            "deviceId": deviceId, "resolutions": bodyResolutions])
+
+        let request = try await authorizedRequest(
+            url: baseURL.appendingPathComponent("api/v1/sync/merge/resolve"),
+            method: "POST", version: nil, body: body)
+
+        let (data, response) = try await send(request)
+        try checkStatus(response, data: data)
+
+        struct ResultDTO: Decodable {
+            let localEntityUuid: String?
+            let serverEntityUuid: String?
+            let decision: String?
+            let applied: Bool
+            let detail: String?
+        }
+        struct ResolveDTO: Decodable {
+            let results: [ResultDTO]
+            let openConflicts: Int64
+        }
+        do {
+            let dto = try JSONDecoder().decode(ResolveDTO.self, from: data)
+            return MergeResolveResponse(
+                results: dto.results.map { result in
+                    MergeResolutionResult(
+                        localEntityUuid: result.localEntityUuid,
+                        serverEntityUuid: result.serverEntityUuid,
+                        decision: result.decision,
+                        applied: result.applied,
+                        detail: result.detail)
+                },
+                openConflicts: dto.openConflicts)
+        } catch {
+            throw SyncError.invalidResponse("merge resolve response not decodable")
+        }
+    }
+
     // MARK: - Plumbing
 
     private func authorizedRequest(
@@ -492,7 +588,7 @@ enum SyncError: Error, Equatable {
 /// A JSON value of arbitrary shape — opaque entity documents (FR-013) are
 /// decoded into this and re-serialized to `Data` for the engine. Unknown/extra
 /// fields are preserved (forward compatibility, sync-protocol.md §3.1).
-enum JSONValue: Decodable, Sendable {
+enum JSONValue: Decodable, Sendable, Equatable {
     case null
     case bool(Bool)
     case number(Double)
