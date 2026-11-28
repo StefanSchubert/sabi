@@ -6,6 +6,7 @@
 package de.bluewhale.sabi.configs;
 
 import de.bluewhale.sabi.api.Endpoint;
+import jakarta.servlet.http.HttpServletResponse;
 import de.bluewhale.sabi.security.JWTAuthorizationFilter;
 import de.bluewhale.sabi.security.JWTLoginFilter;
 import de.bluewhale.sabi.security.SabiDoorKeeper;
@@ -85,6 +86,14 @@ public class WebSecurityConfig {
                         // all others require JWT authentication
                         .anyRequest().authenticated()
                 )
+                // A request that reaches a protected endpoint WITHOUT a token (the JWT filter
+                // lets it pass through unauthenticated) must answer 401, not the Spring
+                // Security default 403 — FR-050: missing and invalid tokens are both
+                // "authentication required". Invalid/expired tokens already get 401 from the
+                // JWTAuthorizationFilter; this entry point aligns the missing-token case.
+                .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                }))
                 // ...existing code...
                 .addFilterBefore(new JWTLoginFilter(Endpoint.LOGIN.getPath(), sabiAuthenticationProvider, adminUsers),
                         UsernamePasswordAuthenticationFilter.class)

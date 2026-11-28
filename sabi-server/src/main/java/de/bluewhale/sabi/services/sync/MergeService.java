@@ -68,8 +68,9 @@ import java.util.Optional;
  * client resolves which side is its own from the UUIDs it knows locally.
  *
  * <p>Multi-tenancy (FR-049): the acting user is always the JWT principal; every lookup
- * is filtered by the resolved user id. The acting device must be linked to the user
- * (403 {@code SYNC_UNKNOWN_DEVICE}). Logs and details are PII-free (FR-051).
+ * is filtered by the resolved user id. The acting device's link row is ensured on first
+ * contact ({@link #ensureDeviceLink}) — a missing {@code deviceId} is 403
+ * {@code SYNC_UNKNOWN_DEVICE}. Logs and details are PII-free (FR-051).
  *
  * <p>Transaction semantics: {@code resolve} runs in ONE transaction — a failed
  * per-resolution validation (non-live entity, bad field selector) is reported via the
@@ -119,14 +120,16 @@ public class MergeService {
 
     /**
      * Detects suspected duplicates among the user's live entities (US4, T069).
-     * Read-only: no change-log rows are written (FR-035 — the user decides).
+     * No change-log rows are written (FR-035 — the user decides); the only write is
+     * the device-link upsert ({@link #ensureDeviceLink}), which makes the merge review
+     * self-sufficient on a fresh store. Writable transaction for that reason.
      *
      * @throws SyncApiException {@code SYNC_UNKNOWN_USER} (403) / {@code SYNC_UNKNOWN_DEVICE} (403)
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public SyncMergeCandidatesResponseTo candidates(String userEmail, SyncMergeCandidatesRequestTo request) {
         UserEntity user = resolveUserOrThrow(userEmail);
-        requireDeviceLink(user, request.getDeviceId());
+        ensureDeviceLink(user, request.getDeviceId());
 
         List<SyncMergeCandidateTo> candidates = detect(user);
         log.info("Merge candidates for user_id={}: {}", user.getId(), candidates.size());
@@ -149,7 +152,7 @@ public class MergeService {
     @Transactional
     public SyncMergeResolveResponseTo resolve(String userEmail, SyncMergeResolveRequestTo request) {
         UserEntity user = resolveUserOrThrow(userEmail);
-        requireDeviceLink(user, request.getDeviceId());
+        ensureDeviceLink(user, request.getDeviceId());
 
         List<SyncMergeResolutionResultTo> results = new ArrayList<>();
         if (request.getResolutions() != null) {
@@ -434,16 +437,31 @@ public class MergeService {
         return user;
     }
 
-    private void requireDeviceLink(UserEntity user, String deviceId) {
+    /**
+     * Ensures the acting device has a link row for this user, creating it on first
+     * contact. The merge review IS the linking flow — it runs before the device's first
+     * push/session (the other lazy creators of this row) — so a fresh store with nothing
+     * to push would never get a row otherwise, and candidates/resolve would 403
+     * {@code SYNC_UNKNOWN_DEVICE} forever. Upserting here (the same pattern as
+     * {@code PushService}/{@code SyncSessionService}) makes the merge endpoints
+     * self-sufficient. The row is always scoped to the JWT-resolved user, so there is no
+     * cross-account exposure.
+     */
+    private void ensureDeviceLink(UserEntity user, String deviceId) {
         if (deviceId == null || deviceId.isBlank()) {
             throw new SyncApiException(HttpStatus.FORBIDDEN, "SYNC_UNKNOWN_DEVICE", "deviceId required");
         }
-        Optional<SyncDeviceLinkEntity> link =
-                deviceLinkRepository.findByUserIdAndDeviceId(user.getId(), deviceId);
-        if (link.isEmpty()) {
-            log.warn("Merge request for unknown device, user_id={}", user.getId());
-            throw new SyncApiException(HttpStatus.FORBIDDEN, "SYNC_UNKNOWN_DEVICE", "Device not linked");
+        SyncDeviceLinkEntity link = deviceLinkRepository.findByUserIdAndDeviceId(user.getId(), deviceId)
+                .orElseGet(() -> {
+                    SyncDeviceLinkEntity fresh = new SyncDeviceLinkEntity();
+                    fresh.setUserId(user.getId());
+                    fresh.setDeviceId(deviceId);
+                    return fresh;
+                });
+        if (link.getLastSeenAt() == null) {
+            link.setLastSeenAt(LocalDateTime.now());
         }
+        deviceLinkRepository.save(link);
     }
 
     private int nextRevision(UserEntity user, String entityType, String entityUuid) {

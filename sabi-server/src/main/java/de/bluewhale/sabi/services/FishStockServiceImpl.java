@@ -139,7 +139,11 @@ public class FishStockServiceImpl implements FishStockService {
             return new ResultTo<>(entry, Message.error(FishStockMessageCodes.FISH_NOT_YOURS, entry.getId()));
         }
 
+        // Established pattern (cf. TankServiceImpl.updateTank): mutate the managed entity in
+        // place to preserve @Version (optlock), then saveAndFlush. The role lookup runs
+        // BEFORE the mutation — like updateTank, no query executes while the entity is dirty.
         TankFishStockEntity entity = existing.get();
+        Set<FishRoleEntity> roles = resolveFishRoles(entry.getFishRoleIds());
         entity.setCommonName(entry.getCommonName());
         entity.setNickname(entry.getNickname());
         entity.setScientificName(entry.getScientificName());
@@ -147,9 +151,9 @@ public class FishStockServiceImpl implements FishStockService {
         entity.setAddedOn(entry.getAddedOn());
         entity.setObservedBehavior(entry.getObservedBehavior());
         entity.setFishCatalogueId(entry.getFishCatalogueId());
-        entity.setFishRoles(resolveFishRoles(entry.getFishRoleIds()));
+        entity.setFishRoles(roles);
 
-        TankFishStockEntity saved = tankFishStockRepository.save(entity);
+        TankFishStockEntity saved = tankFishStockRepository.saveAndFlush(entity);
         FishStockEntryTo savedTo = fishStockMapper.mapEntity2To(saved);
         return new ResultTo<>(savedTo, Message.info(FishStockMessageCodes.FISH_UPDATED, saved.getId()));
     }
@@ -178,7 +182,7 @@ public class FishStockServiceImpl implements FishStockService {
         entity.setExodusOn(departureRecord.getDepartureDate());
         entity.setDepartureReason(departureRecord.getDepartureReason().name());
         entity.setDepartureNote(departureRecord.getRemark());
-        TankFishStockEntity saved = tankFishStockRepository.save(entity);
+        TankFishStockEntity saved = tankFishStockRepository.saveAndFlush(entity);
         return new ResultTo<>(fishStockMapper.mapEntity2To(saved),
                 Message.info(FishStockMessageCodes.FISH_DEPARTURE_RECORDED, saved.getId()));
     }
@@ -279,9 +283,9 @@ public class FishStockServiceImpl implements FishStockService {
         }
         TankFishStockEntity entity = fishOpt.get();
         entity.setFishCatalogueId(null);
-        TankFishStockEntity saved = tankFishStockRepository.save(entity);
+        TankFishStockEntity saved = tankFishStockRepository.saveAndFlush(entity);
         return new ResultTo<>(fishStockMapper.mapEntity2To(saved),
-                Message.info(FishStockMessageCodes.CATALOGUE_LINK_REMOVED, fishId));
+                Message.info(FishStockMessageCodes.CATALOGUE_LINK_REMOVED, saved.getId()));
     }
 
     @Override

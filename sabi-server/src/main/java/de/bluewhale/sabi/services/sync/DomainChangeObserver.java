@@ -13,13 +13,19 @@ import de.bluewhale.sabi.persistence.model.TankCoralStockEntity;
 import de.bluewhale.sabi.persistence.model.TankFishStockEntity;
 import de.bluewhale.sabi.persistence.model.TankInvertebrateStockEntity;
 import de.bluewhale.sabi.persistence.model.UserEntity;
-import de.bluewhale.sabi.persistence.repositories.SyncChangeLogRepository;
+import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.PostUpdate;
 import jakarta.persistence.PreRemove;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.orm.jpa.EntityManagerFactoryInfo;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import javax.sql.DataSource;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -32,28 +38,25 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * delete that lands in the domain tables produces a change-log entry with the next per-entity
  * revision, which the app pulls via {@code GET /changes}.
  *
+ * <p><b>Buffer + post-commit drain</b>: the callbacks ({@code @PostPersist}/{@code @PostUpdate})
+ * fire mid-flush, and {@code @PreRemove} fires synchronously inside {@code em.remove()} —
+ * points where EclipseLink does NOT tolerate JPA queries or persistence work (doing so
+ * silently drops the pending domain change — T088 data loss). The callbacks therefore do
+ * pure in-memory work only: they classify the entity and append a {@link PendingChange} to
+ * a thread-local buffer. One {@link TransactionSynchronization} per transaction drains the
+ * buffer in {@code afterCompletion}: on commit, {@link LegacyChangeLogRecorder} writes the
+ * change-log entries in a fresh JPA transaction (repositories + JPQL, no direct SQL); on
+ * rollback the buffer is discarded with the transaction.
+ *
  * <p><b>DI without a Spring bean</b>: JPA instantiates entity listeners with the no-arg
  * constructor, so the collaborators live in a static holder ({@link #dependencies}) that the
  * nested {@link Wiring} component populates at context startup. The class stays a plain
  * listener — no Spring annotations on the instance methods JPA invokes.
  *
- * <p><b>Why direct SQL from inside the callbacks</b>: JPA 3.2 removed
- * {@code @PreFlush}/{@code @PostFlush}, so the callbacks fire mid-flush ({@code @PostPersist}
- * and {@code @PostUpdate}) or synchronously inside {@code em.remove()} ({@code @PreRemove}).
- * EclipseLink does not tolerate JPA persistence work mid-flush — a nested {@code saveAndFlush}
- * defers the IDENTITY insert (the seq reads back null) and a plain {@code persist} poisons the
- * unit of work (EclipseLink-7197 on the next flush). The callbacks therefore record through
- * {@link ChangeLogWriter#recordChangeDirect}, a native INSERT on the transaction's connection:
- * it bypasses the persistence context entirely (no IDENTITY read-back, no unit-of-work
- * bookkeeping), executes immediately, and commits or rolls back atomically with the domain
- * change. Re-entrant flushes triggered along the way are no-ops (EclipseLink's
- * {@code isWithinFlush} guard), and the revision lookup (JPQL) sees this transaction's own
- * change-log rows, which are visible as soon as the native INSERTs execute. No sequence
- * read-back is needed — the pull cursor is {@code MAX(id)} at read time.
- *
- * <p><b>Rollback safety</b>: the change-log row lives in the same transaction as the domain
- * change, so a rollback removes both — no queue cleanup or transaction synchronization is
- * required.
+ * <p><b>Rollback safety</b>: the buffer is thread-local and discarded on rollback, so no
+ * change-log row survives a failed domain transaction. The drain itself is a separate
+ * (post-commit) transaction — see {@link LegacyChangeLogRecorder} for the non-atomicity
+ * trade-off and the T097 backfill as safety net.
  *
  * <p><b>Revision</b>: {@code MAX(revision) + 1} over the entity's change-log rows (0 → 1),
  * the same source of truth the push service uses — the domain tables carry no revision column.
@@ -65,8 +68,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p><b>Payload</b>: the canonical document (data-model.md §1.2 field names) — the reverse of
  * {@link SyncDomainApplier}'s wire→entity mapping, built by {@link SyncPayloadBuilder} (shared
- * with the T097 backfill) so UUID references are resolved from the legacy numeric FKs. Deletes
- * carry no payload (FR-027).
+ * with the T097 backfill) inside the drain transaction, so UUID references are resolved from
+ * the legacy numeric FKs. Deletes carry no payload (FR-027).
  *
  * <p><b>Known gaps</b>: bulk {@code @Modifying} updates (e.g. the tank-removal fish
  * soft-delete) and DB-level FK cascades fire no JPA callbacks — those dependents disappear
@@ -86,6 +89,24 @@ public class DomainChangeObserver {
 
     /** Warns at most once when callbacks fire without a wired context (misconfiguration). */
     private static final AtomicBoolean UNWIRED_WARNED = new AtomicBoolean();
+
+    /**
+     * Kill switch for legacy (webclient/REST) change-log recording.
+     *
+     * <p>Recording is post-commit ({@link LegacyChangeLogRecorder}), so it no longer touches
+     * EclipseLink's flush; the flag stays as an explicit, reversible switch.
+     */
+    private static final boolean LEGACY_RECORDING_ENABLED = true;
+
+    /**
+     * Changes buffered by the lifecycle callbacks of the current transaction — drained in
+     * {@code afterCompletion}. Thread-local: JPA callbacks and the synchronization run on
+     * the transaction's thread.
+     */
+    private static final ThreadLocal<List<PendingChange>> PENDING = ThreadLocal.withInitial(ArrayList::new);
+
+    /** Whether a drain synchronization is already registered for the current transaction. */
+    private static final ThreadLocal<Boolean> DRAIN_SCHEDULED = new ThreadLocal<>();
 
     /** JPA requires a no-arg constructor; the instance carries no state. */
     public DomainChangeObserver() {
@@ -110,11 +131,15 @@ public class DomainChangeObserver {
     }
 
     /**
-     * Resolves and records one domain change. Called from the lifecycle callbacks — safe at
-     * every callback point because the recording is a native INSERT (see class javadoc), not
-     * JPA persistence work.
+     * Classifies one domain change and buffers it for the post-commit drain. Called from the
+     * lifecycle callbacks — safe at every callback point because it does NO JPA work: only
+     * field reads on the entity and a thread-local append (see class javadoc for why mid-flush
+     * EM work is forbidden).
      */
     private static void record(Object entity, SyncOp op) {
+        if (!LEGACY_RECORDING_ENABLED) {
+            return; // kill switch — see LEGACY_RECORDING_ENABLED
+        }
         Dependencies d = dependencies;
         if (d == null) {
             warnUnwired();
@@ -145,12 +170,72 @@ public class DomainChangeObserver {
             return;
         }
 
-        Integer maxRevision = d.changeLogRepository.findMaxRevision(user.getId(), category, uuid);
-        int revision = (maxRevision == null ? 0 : maxRevision) + 1;
-        String payload = op == SyncOp.DELETE ? null : d.payloadBuilder.payloadOf(entity);
-        d.changeLogWriter.recordChangeDirect(user, category, uuid, op, revision, payload);
-        log.info("Sync change recorded: category={}, entity_uuid={}, user_id={}, op={}, revision={}",
-                category, uuid, user.getId(), op.toValue(), revision);
+        buffer(d, new PendingChange(user, category, uuid, op));
+    }
+
+    /** Appends to the thread-local buffer and schedules the post-commit drain (once per tx). */
+    private static void buffer(Dependencies d, PendingChange change) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            // No Spring transaction around this write — nothing will commit, so there is
+            // nothing to record. All legacy domain writes are @Transactional; this only
+            // fires on misconfiguration.
+            log.warn("Sync change-log: callback outside a Spring transaction — skipped: "
+                    + "category={}, entity_uuid={}", change.category(), change.entityUuid());
+            return;
+        }
+
+        PENDING.get().add(change);
+
+        if (Boolean.TRUE.equals(DRAIN_SCHEDULED.get())) {
+            return; // drain already scheduled for this transaction
+        }
+        DRAIN_SCHEDULED.set(Boolean.TRUE);
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                DRAIN_SCHEDULED.remove();
+                List<PendingChange> changes = PENDING.get();
+                PENDING.remove();
+                if (changes == null || changes.isEmpty()) {
+                    return;
+                }
+                if (status != STATUS_COMMITTED) {
+                    // Domain transaction rolled back — the buffered changes never happened.
+                    return;
+                }
+                // The committed EntityManager (the open-in-view holder, or the one JTM created)
+                // is still bound to this thread here — Spring unbinds it only in the cleanup
+                // that runs AFTER afterCompletion. Left bound, JpaTransactionManager would
+                // treat it as an existing transaction and the recorder's @Transactional would
+                // skip starting a new one (EclipseLink: "No transaction is currently active").
+                // Likewise the plain ConnectionHolder JTM bound for the outer transaction makes
+                // a fresh doBegin fail with "Pre-bound JDBC Connection found". Unbind both,
+                // drain in a clean transaction, then restore both holders: the open-in-view
+                // interceptor unbinds its EM strictly after this request, and the outer JTM
+                // cleanup releases the original JDBC connection holder.
+                Object emHolder = TransactionSynchronizationManager
+                        .unbindResourceIfPossible(d.entityManagerFactory);
+                Object connectionHolder = d.dataSource != null
+                        ? TransactionSynchronizationManager.unbindResourceIfPossible(d.dataSource)
+                        : null;
+                try {
+                    d.recorder.record(changes);
+                } catch (Exception e) {
+                    // The domain change is committed; the missing log entries are a gap the
+                    // T097 backfill reconciles. Never propagate out of afterCompletion.
+                    log.error("Sync change-log: post-commit recording failed (backfill will "
+                            + "reconcile): bufferedChanges={}", changes.size(), e);
+                } finally {
+                    if (connectionHolder != null) {
+                        TransactionSynchronizationManager.bindResource(d.dataSource, connectionHolder);
+                    }
+                    if (emHolder != null) {
+                        TransactionSynchronizationManager.bindResource(d.entityManagerFactory, emHolder);
+                    }
+                }
+            }
+        });
     }
 
     private static void warnUnwired() {
@@ -212,12 +297,20 @@ public class DomainChangeObserver {
         return false; // tank and measurement have no soft-delete column
     }
 
+    /**
+     * One buffered domain change, drained into {@code sync_change_log} after the domain
+     * transaction commits. Plain values only — no live entity reference, so nothing keeps
+     * a detached state the drain could misread (the recorder re-loads by UUID).
+     */
+    public record PendingChange(UserEntity user, String category, String entityUuid, SyncOp op) {
+    }
+
     /** The collaborators the callbacks need — injected once by {@link Wiring}. */
     private record Dependencies(
             SyncChangeLogSuppression suppression,
-            ChangeLogWriter changeLogWriter,
-            SyncChangeLogRepository changeLogRepository,
-            SyncPayloadBuilder payloadBuilder) {
+            LegacyChangeLogRecorder recorder,
+            EntityManagerFactory entityManagerFactory,
+            DataSource dataSource) {
     }
 
     /**
@@ -228,12 +321,14 @@ public class DomainChangeObserver {
     @Component
     public static class Wiring {
 
-        public Wiring(SyncChangeLogSuppression suppression,
-                      ChangeLogWriter changeLogWriter,
-                      SyncChangeLogRepository changeLogRepository,
-                      SyncPayloadBuilder payloadBuilder) {
-            dependencies = new Dependencies(suppression, changeLogWriter, changeLogRepository,
-                    payloadBuilder);
+        public Wiring(SyncChangeLogSuppression suppression, LegacyChangeLogRecorder recorder,
+                      EntityManagerFactory entityManagerFactory) {
+            // The same DataSource JpaTransactionManager auto-resolves from the EMF in its
+            // afterPropertiesSet (Spring 7): it is the resource key of the ConnectionHolder
+            // the outer transaction binds, which the drain must unbind and restore.
+            DataSource dataSource = entityManagerFactory instanceof EntityManagerFactoryInfo info
+                    ? info.getDataSource() : null;
+            dependencies = new Dependencies(suppression, recorder, entityManagerFactory, dataSource);
         }
     }
 

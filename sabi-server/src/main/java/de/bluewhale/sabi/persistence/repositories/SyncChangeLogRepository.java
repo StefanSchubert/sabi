@@ -66,6 +66,11 @@ public interface SyncChangeLogRepository extends JpaRepository<SyncChangeLogEnti
      * Current server revision of one entity for the owning user: MAX(revision) over its
      * change-log rows, or {@code null} when the entity has no change yet (the push
      * service treats that as revision 0, sync-protocol.md §3.3).
+     *
+     * <p>JPQL — used by the push/merge services and by {@code LegacyChangeLogRecorder}
+     * (the post-commit drain of the domain-write observer). The JPA lifecycle callbacks
+     * themselves must NOT query mid-flush (EclipseLink corrupts the unit of work) — they
+     * buffer plain values and defer all queries to this drain transaction.
      */
     @Query("SELECT MAX(e.revision) FROM SyncChangeLogEntity e " +
             "WHERE e.userId = :userId AND e.entityType = :entityType AND e.entityUuid = :entityUuid")

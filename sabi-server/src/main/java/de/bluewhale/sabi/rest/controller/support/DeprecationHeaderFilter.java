@@ -49,7 +49,9 @@ public class DeprecationHeaderFilter extends OncePerRequestFilter implements Ord
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        String path = request.getRequestURI();
+        // getServletPath() excludes the context path (/sabi) — getRequestURI() would
+        // never match the "/api/…" prefixes below.
+        String path = request.getServletPath();
         if (isLegacyApiPath(path)) {
             response.setHeader("Deprecation", "true");
             response.setHeader("Sunset", SUNSET_DATE);

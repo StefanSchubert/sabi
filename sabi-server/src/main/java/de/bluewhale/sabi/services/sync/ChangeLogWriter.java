@@ -9,8 +9,6 @@ import de.bluewhale.sabi.model.sync.SyncOp;
 import de.bluewhale.sabi.persistence.model.SyncChangeLogEntity;
 import de.bluewhale.sabi.persistence.model.UserEntity;
 import de.bluewhale.sabi.persistence.repositories.SyncChangeLogRepository;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.Query;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,16 +51,8 @@ public class ChangeLogWriter {
 
     private final SyncChangeLogRepository changeLogRepository;
 
-    /**
-     * The shared EntityManager for the direct-SQL path ({@link #recordChangeDirect}): it
-     * resolves to the current transaction's EntityManager on the calling thread, so the
-     * native INSERT runs on the same connection as the domain change.
-     */
-    private final EntityManager entityManager;
-
-    public ChangeLogWriter(SyncChangeLogRepository changeLogRepository, EntityManager entityManager) {
+    public ChangeLogWriter(SyncChangeLogRepository changeLogRepository) {
         this.changeLogRepository = changeLogRepository;
-        this.entityManager = entityManager;
     }
 
     /**
@@ -94,53 +84,6 @@ public class ChangeLogWriter {
         log.debug("Recorded sync change: user_id={}, category={}, op={}, revision={}, seq={}",
                 user.getId(), entityType, op.toValue(), revision, saved.getId());
         return saved.getId();
-    }
-
-    /**
-     * Records one accepted change with a direct SQL INSERT on the current transaction's
-     * connection — for callers that run inside a JPA flush (the domain-write observer's
-     * {@code @PostPersist}/{@code @PostUpdate} callbacks, T096).
-     *
-     * <p>Why not {@link #recordChange} there: JPA 3.2 removed {@code @PostFlush}, so the
-     * callbacks fire mid-flush — and EclipseLink does not tolerate persistence work there
-     * (a nested {@code saveAndFlush} defers the IDENTITY insert so the seq reads back
-     * null; a plain {@code persist} poisons the unit of work — EclipseLink-7197 on the
-     * next flush). A native INSERT bypasses the persistence context entirely: no IDENTITY
-     * read-back, no unit-of-work bookkeeping. It executes immediately on the transaction's
-     * connection and therefore commits or rolls back atomically with the domain change.
-     * Re-entrant flushes triggered along the way are no-ops (EclipseLink's
-     * {@code isWithinFlush} guard). No sequence read-back is needed: the pull cursor is
-     * {@code MAX(id)} at read time, not the id of this row.
-     *
-     * @param user       the owning user — never null
-     * @param entityType data category, non-blank, at most 64 characters
-     * @param entityUuid canonical UUIDv7 identity, non-blank, at most 36 characters
-     * @param op         {@code create} | {@code update} | {@code delete} — never null
-     * @param revision   the server-assigned per-entity revision, always ≥ 1
-     * @param payloadJson the opaque entity document — required for create/update, must be
-     *                    null for delete (FR-027)
-     * @throws IllegalArgumentException on any contract violation
-     */
-    public void recordChangeDirect(UserEntity user, String entityType, String entityUuid, SyncOp op,
-                                   int revision, String payloadJson) {
-        validate(user, entityType, entityUuid, op, revision, payloadJson);
-
-        Query query = entityManager.createNativeQuery(
-                "INSERT INTO sync_change_log (user_id, entity_type, entity_uuid, op, revision, payload, created_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?)");
-        query.setParameter(1, user.getId());
-        query.setParameter(2, entityType);
-        query.setParameter(3, entityUuid);
-        query.setParameter(4, op.toValue());
-        query.setParameter(5, revision);
-        // FR-027: delete never carries a payload.
-        query.setParameter(6, SyncOp.DELETE == op ? null : payloadJson);
-        // Application-stamped; the DB DEFAULT is only a safety net.
-        query.setParameter(7, LocalDateTime.now());
-        query.executeUpdate();
-
-        log.debug("Recorded sync change (direct): user_id={}, category={}, op={}, revision={}",
-                user.getId(), entityType, op.toValue(), revision);
     }
 
     /** Validates the change-stream contract and builds the entry (no persistence). */
