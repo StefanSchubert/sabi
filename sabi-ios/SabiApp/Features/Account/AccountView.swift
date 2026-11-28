@@ -81,6 +81,14 @@ struct AccountView: View {
                     }
                 }
                 Section {
+                    // The sheet has no other close affordance (swipe-down is
+                    // hard to discover) — every other form sheet offers a
+                    // cancel/close button (UI style guide: back navigation).
+                    Button(String(localized: "account.close")) {
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("account.close")
+
                     Button(String(localized: "account.signOut"), role: .destructive) {
                         env.account.signOut()
                         dismiss()

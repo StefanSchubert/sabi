@@ -136,6 +136,7 @@
 "account.title" = "Compte";
 "account.signedInAs" = "Connecté en tant que";
 "account.signOut" = "Se déconnecter";
+"account.close" = "Terminé";
 "tankList.account" = "Compte";
 
 /* Écran de connexion */
@@ -176,6 +177,7 @@
 "syncStatus.idle" = "Aucune synchronisation en cours";
 "syncStatus.initialSyncInProgress" = "Synchronisation initiale en cours";
 "syncStatus.completed" = "Synchronisation initiale terminée";
+"syncStatus.updateRequired" = "Mise à jour de l'app requise – le serveur ne prend plus en charge cette version du protocole de synchronisation.";
 "syncStatus.failed" = "Échec de la synchronisation initiale";
 
 /* État de la synchronisation - catégories de données */

@@ -128,13 +128,31 @@ final class SyncStatusViewModel {
         // from the engine — never derived one from the other.
         reachability = connectivity.state
         syncInProgress = engine.isSyncing
-        lastFailureReason = engine.lastErrorDescription
+        lastFailureReason = SyncFailureReason.text(
+            lastError: engine.lastError,
+            description: engine.lastErrorDescription)
 
         openConflicts = (try? ConflictResolver(db: database).openConflicts()) ?? []
 
         let serverLast = await serverLastSync()
         let localLast = engine.lastSuccess
         lastSuccessfulSync = [localLast, serverLast].compactMap { $0 }.max()
+    }
+}
+
+/// Maps the engine's last error to the user-facing reason (FR-038/FR-032).
+/// A protocol version mismatch is TERMINAL and actionable — the app must be
+/// updated, retrying can never help — so it gets a dedicated localized
+/// "app update required" message instead of the raw `SyncError` description.
+/// Everything else passes the PII-free description through.
+/// Deliberately nonisolated: a pure function, unit-testable off the main actor.
+enum SyncFailureReason {
+
+    static func text(lastError: (any Error)?, description: String?) -> String? {
+        if let error = lastError as? SyncError, error == .versionMismatch {
+            return String(localized: "syncStatus.updateRequired")
+        }
+        return description
     }
 }
 

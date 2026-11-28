@@ -107,6 +107,13 @@ final class AppEnvironment {
                 tokenProvider: {
                     guard (try? SyncGate.isOpen(deviceId: deviceId, in: db)) == true else { return nil }
                     return await tokenManager.ensureToken(online: true)
+                },
+                // Sliding TTL (FR-047): the backend re-issues the JWT on every
+                // authenticated response — persist it (mirrors the webclient) so
+                // a long-lived session outlives the token TTL. The sentWith guard
+                // drops late responses after sign-out/re-sign-in.
+                tokenRefresher: { sent, renewed in
+                    tokenManager.applyRenewedToken(renewed, sentWith: sent)
                 })
             let sessionCache = SyncSessionCache()
             syncClient = client
@@ -171,12 +178,27 @@ final class AppEnvironment {
     /// when the store, the device identity, or the sync client is unavailable.
     /// The VM stays engine-free: after a successful review the caller triggers
     /// the first normal sync cycle (`SyncEngine.requestSync(.userRequest)`).
+    ///
+    /// The review gets its OWN, ungated token provider. It is part of the
+    /// LINKING flow — it is what moves the link `pending_merge` → `active` — so
+    /// it must be able to authenticate (pre-link push, detection, resolve) even
+    /// while the link is `pending_merge`. The shared client's provider is gated
+    /// by `SyncGate`, which is closed exactly in that state; reusing it would
+    /// deadlock the review (`notSignedIn` → `.failed`, retry forever). The sync
+    /// engine keeps the shared, gated client, so `pending_merge` still blocks
+    /// background sync (US4 AS6).
     func makeMergeReviewViewModel() -> MergeReviewViewModel? {
         guard let db, let deviceId = try? DeviceIdentity.deviceId(in: db),
               let client = syncClient, let sessionCache else { return nil }
+        let tokenManager = self.tokenManager
+        let reviewClient = SyncClient(
+            baseURL: client.baseURL,
+            transport: client.transport,
+            tokenProvider: { await tokenManager.ensureToken(online: true) },
+            tokenRefresher: client.tokenRefresher)
         return MergeReviewViewModel(
-            client: client,
-            pushEngine: PushEngine(db: db, pusher: ClientPusher(client: client, sessionCache: sessionCache)),
+            client: reviewClient,
+            pushEngine: PushEngine(db: db, pusher: ClientPusher(client: reviewClient, sessionCache: sessionCache)),
             database: db,
             deviceId: deviceId)
     }

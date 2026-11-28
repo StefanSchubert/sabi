@@ -136,6 +136,7 @@
 "account.title" = "Account";
 "account.signedInAs" = "Signed in as";
 "account.signOut" = "Sign out";
+"account.close" = "Done";
 "tankList.account" = "Account";
 
 /* Sign-in screen */
@@ -176,6 +177,7 @@
 "syncStatus.idle" = "No sync in progress";
 "syncStatus.initialSyncInProgress" = "Initial sync in progress";
 "syncStatus.completed" = "Initial sync complete";
+"syncStatus.updateRequired" = "App update required – the server no longer supports this sync protocol version.";
 "syncStatus.failed" = "Initial sync failed";
 
 /* Sync status - data categories */

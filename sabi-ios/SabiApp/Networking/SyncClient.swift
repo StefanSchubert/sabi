@@ -31,11 +31,24 @@ struct SyncClient: Sendable {
     let transport: any AuthTransport
     /// Resolves the Bearer token for a call (already prefixed, FR-046); nil = stay local-only.
     let tokenProvider: @Sendable () async -> String?
+    /// Receives the backend's re-issued Bearer token (sliding TTL, FR-047):
+    /// the server re-issues the JWT on every authenticated 2xx response, and
+    /// this closure persists it so a long-lived session outlives the token TTL
+    /// (mirrors the webclient). Called with `(tokenSent, tokenRenewed)` — the
+    /// sent-token argument lets the wiring drop stale responses after sign-out.
+    /// Optional: tests and local-only runs omit it.
+    let tokenRefresher: (@Sendable (String, String) -> Void)?
 
-    init(baseURL: URL, transport: any AuthTransport, tokenProvider: @escaping @Sendable () async -> String?) {
+    init(
+        baseURL: URL,
+        transport: any AuthTransport,
+        tokenProvider: @escaping @Sendable () async -> String?,
+        tokenRefresher: (@Sendable (String, String) -> Void)? = nil
+    ) {
         self.baseURL = baseURL
         self.transport = transport
         self.tokenProvider = tokenProvider
+        self.tokenRefresher = tokenRefresher
     }
 
     // MARK: - Session (FR-032)
@@ -441,7 +454,18 @@ struct SyncClient: Sendable {
 
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         do {
-            return try await transport.send(request)
+            let result = try await transport.send(request)
+            // Sliding TTL (FR-047): the backend re-issues the JWT on every
+            // authenticated 2xx response (JWTAuthorizationFilter). Persist it
+            // so long sessions outlive the token TTL; the sent-token argument
+            // lets the wiring reject a late response after sign-out/re-sign-in.
+            if result.1.statusCode == 200,
+               let sent = request.value(forHTTPHeaderField: "Authorization"),
+               let renewed = result.1.value(forHTTPHeaderField: "Authorization"),
+               renewed != sent {
+                tokenRefresher?(sent, renewed)
+            }
+            return result
         } catch let error as SyncError {
             throw error
         } catch {

@@ -100,6 +100,16 @@ struct TokenManager: Sendable {
         try store.save(.init(email: result.email, token: result.token))
     }
 
+    /// Applies a token re-issued by the backend (sliding TTL, FR-047): keeps
+    /// the stored email and replaces only the token. The `sentWith` guard makes
+    /// late responses safe — if the stored credential changed in the meantime
+    /// (sign-out, re-sign-in as another account), the renewal is dropped
+    /// instead of overwriting the current session's token.
+    func applyRenewedToken(_ renewed: String, sentWith sent: String) {
+        guard let creds = store.load(), creds.token == sent else { return }
+        try? store.save(.init(email: creds.email, token: renewed))
+    }
+
     /// Signs out: clears the Keychain credential only. Local data and pending
     /// changes are untouched (FR-048).
     func signOut() { store.clear() }

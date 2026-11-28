@@ -133,6 +133,39 @@ struct TankListView: View {
             DataLocationView()
         }
         .onAppear(perform: reload)
+        .task { await observePendingCount() }
+        .task { await observeConflictCount() }
+    }
+
+    /// Keeps the pending badge live (US1 AS4): a background sync cycle can
+    /// drain the outbox at any moment — the badge must follow, not just
+    /// refresh on appear. The task cancels with the view.
+    private func observePendingCount() async {
+        guard let db = env.db else { return }
+        do {
+            for try await count in db.pendingOutboxCount.values(in: db.dbQueue) {
+                pendingCount = count
+            }
+        } catch {
+            // Storage failure — the badge keeps its last value; the next view
+            // appearance reloads it. Nothing is lost (the outbox is durable).
+        }
+    }
+
+    /// Keeps the conflict badge live (T058): a background sync cycle can
+    /// persist a new conflict at any moment (C2/C3 on push) — the badge must
+    /// follow, not just refresh on appear. Same reasoning as the pending
+    /// badge; the task cancels with the view.
+    private func observeConflictCount() async {
+        guard let db = env.db else { return }
+        do {
+            for try await count in db.openConflictCount.values(in: db.dbQueue) {
+                conflictCount = count
+            }
+        } catch {
+            // Storage failure — the badge keeps its last value; the next view
+            // appearance reloads it. Nothing is lost (conflicts are durable).
+        }
     }
 
     private func reload() {

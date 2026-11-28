@@ -39,8 +39,10 @@ enum SyncCategories {
 /// may run concurrently off the main actor (FR-006).
 actor SyncSessionCache {
 
-    /// Protocol versions this client implements (sync-protocol.md §2).
-    static let supportedProtocolVersions = ["1.0"]
+    /// Protocol versions this client implements (sync-protocol.md §2) — from
+    /// `AppConfig`, so DEBUG builds can advertise a different set to exercise
+    /// the 426 / "update required" path (FR-032, T089).
+    static var supportedProtocolVersions: [String] { AppConfig.syncProtocolVersions }
 
     private var session: SyncSession?
 

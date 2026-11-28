@@ -17,4 +17,26 @@ enum AppConfig {
         #endif
         return URL(string: "https://sabi-project.net/sabi")!
     }
+
+    /// Protocol versions this client advertises during sync-session negotiation
+    /// (FR-032, sync-protocol.md §2). The server negotiates the highest
+    /// mutually supported version; NO common version → HTTP 426 and the app
+    /// must stop syncing with "app update required".
+    ///
+    /// Overridable in DEBUG builds via the `sabi.syncProtocolVersions`
+    /// UserDefaults key (comma-separated, e.g. `-sabi.syncProtocolVersions 0.9`)
+    /// so the version-mismatch behaviour can be exercised against the live
+    /// server (T089).
+    static var syncProtocolVersions: [String] {
+        #if DEBUG
+        if let override = UserDefaults.standard.string(forKey: "sabi.syncProtocolVersions") {
+            let versions = override
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            if !versions.isEmpty { return versions }
+        }
+        #endif
+        return ["1.0"]
+    }
 }

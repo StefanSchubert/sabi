@@ -81,6 +81,38 @@ final class AppDatabase: Sendable {
     }
 }
 
+extension AppDatabase {
+
+    /// Live pending outbox count (US1 AS4 badge): the current count
+    /// immediately, then one emission per change. The sync badge must follow a
+    /// background drain in real time — a sync cycle can ack the queue at any
+    /// moment, and no view event re-renders the list otherwise (a stale "1"
+    /// badge after a successful sync).
+    var pendingOutboxCount: ValueObservation<ValueReducers.Fetch<Int>> {
+        // Same count definition as `OutboxWriter.pendingCount()` (the badge's
+        // canonical source); raw SQL + explicit `Int` mirrors the proven
+        // SyncEngine observation pattern.
+        ValueObservation.tracking { database -> Int in
+            try Int.fetchOne(
+                database,
+                sql: "SELECT COUNT(*) FROM sync_outbox WHERE status = 'pending'") ?? 0
+        }
+    }
+
+    /// Live open-conflict count (T058 badge): the same `resolved_at IS NULL`
+    /// definition as `ConflictResolver.openConflicts()`. A sync cycle can
+    /// persist a conflict at any moment in the background — the badge must
+    /// follow without a view re-appearance (same reasoning as the pending
+    /// badge, US1 AS4).
+    var openConflictCount: ValueObservation<ValueReducers.Fetch<Int>> {
+        ValueObservation.tracking { database -> Int in
+            try Int.fetchOne(
+                database,
+                sql: "SELECT COUNT(*) FROM sync_conflict WHERE resolved_at IS NULL") ?? 0
+        }
+    }
+}
+
 /// The versioned, forward-only migration set for the local schema (R13).
 ///
 /// Migrations are registered in order and applied idempotently at app start;

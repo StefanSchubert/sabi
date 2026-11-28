@@ -60,6 +60,11 @@ final class SyncEngine {
     /// strings, local store errors are typed messages (FR-051). Nil after a
     /// clean cycle.
     private(set) var lastErrorDescription: String?
+    /// The typed error of the last failed cycle (nil after a clean cycle).
+    /// Lets the UI distinguish actionable terminal states — e.g.
+    /// `SyncError.versionMismatch` (FR-032) → "app update required" — from
+    /// retryable transport failures without parsing `lastErrorDescription`.
+    private(set) var lastError: (any Error)?
 
     /// Convenience for the UI: true while a cycle is running.
     var isSyncing: Bool { state == .syncing }
@@ -325,6 +330,7 @@ final class SyncEngine {
             guard !Task.isCancelled else { return }   // stop() owns the state now
             failureStreak += 1
             lastErrorDescription = String(describing: error)
+            lastError = error
             state = .partialFailure(attempt: failureStreak)
         } catch {
             guard !Task.isCancelled else { return }   // stop() owns the state now (FR-023)
@@ -335,6 +341,7 @@ final class SyncEngine {
     private func succeed() {
         failureStreak = 0
         lastErrorDescription = nil
+        lastError = nil
         let now = Date()
         lastSuccess = now
         state = .success(lastSync: now)
@@ -380,6 +387,7 @@ final class SyncEngine {
     private func failRetryable(_ error: Error, schedule: Bool = true) {
         failureStreak += 1
         lastErrorDescription = String(describing: error)
+        lastError = error
         state = .partialFailure(attempt: failureStreak)
         E2EDebug.log("runCycle FAILED (retryable, attempt=\(failureStreak)): \(error)")
         if schedule {

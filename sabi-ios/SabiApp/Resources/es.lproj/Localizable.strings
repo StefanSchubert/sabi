@@ -136,6 +136,7 @@
 "account.title" = "Cuenta";
 "account.signedInAs" = "Sesión iniciada como";
 "account.signOut" = "Cerrar sesión";
+"account.close" = "Listo";
 "tankList.account" = "Cuenta";
 
 /* Pantalla de inicio de sesión */
@@ -176,6 +177,7 @@
 "syncStatus.idle" = "No hay sincronización en curso";
 "syncStatus.initialSyncInProgress" = "Sincronización inicial en curso";
 "syncStatus.completed" = "Sincronización inicial completa";
+"syncStatus.updateRequired" = "Se requiere una actualización de la app: el servidor ya no admite esta versión del protocolo de sincronización.";
 "syncStatus.failed" = "Sincronización inicial fallida";
 
 /* Estado de sincronización - categorías de datos */

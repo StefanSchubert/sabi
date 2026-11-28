@@ -136,6 +136,7 @@
 "account.title" = "Konto";
 "account.signedInAs" = "Angemeldet als";
 "account.signOut" = "Abmelden";
+"account.close" = "Fertig";
 "tankList.account" = "Konto";
 
 /* Anmeldebildschirm */
@@ -176,6 +177,7 @@
 "syncStatus.idle" = "Keine Synchronisation läuft";
 "syncStatus.initialSyncInProgress" = "Erstsynchronisation läuft";
 "syncStatus.completed" = "Erstsynchronisation abgeschlossen";
+"syncStatus.updateRequired" = "App-Update erforderlich – der Server unterstützt diese Sync-Protokollversion nicht mehr.";
 "syncStatus.failed" = "Erstsynchronisation fehlgeschlagen";
 
 /* Synchronisationsstatus - Datenkategorien */
