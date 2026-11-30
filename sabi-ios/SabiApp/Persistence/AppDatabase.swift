@@ -111,6 +111,18 @@ extension AppDatabase {
                 sql: "SELECT COUNT(*) FROM sync_conflict WHERE resolved_at IS NULL") ?? 0
         }
     }
+
+    /// Live tank list (US3 FR-018): a sync cycle can apply remote tank changes
+    /// (create / update / tombstone) at any moment — the list must follow without
+    /// a view re-appearance (same reasoning as the pending badge, US1 AS4).
+    /// Same row definition as `TankRepository.fetchAll()` (tombstones excluded,
+    /// UUIDv7 time order).
+    var tankList: ValueObservation<ValueReducers.Fetch<[Tank]>> {
+        ValueObservation.tracking { database -> [Tank] in
+            try Row.fetchAll(database, sql: "SELECT * FROM tank WHERE deleted = 0 ORDER BY id")
+                .map(Tank.init(row:))
+        }
+    }
 }
 
 /// The versioned, forward-only migration set for the local schema (R13).

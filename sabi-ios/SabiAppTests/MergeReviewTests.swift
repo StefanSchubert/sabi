@@ -9,6 +9,9 @@ import GRDB
 /// Pins the `MergeReviewViewModel` flow against a scripted backend:
 /// - AS1: empty server → local changes are uploaded, NO review, link activated;
 /// - AS2: disjoint data → no candidates, union summary, link activated;
+/// - sync trigger: the `onLinkActivated` hook fires exactly when the link becomes
+///   `active` (no-candidates path, or after a successful resolve) — never on
+///   failure or cancel; the app wires it to the first normal sync cycle (AS2/AS5);
 /// - AS3: suspected duplicates presented with BOTH versions; the user's decisions
 ///   are sent verbatim to `POST /merge/resolve` and the link activates on success;
 /// - AS4: a `merge_fields` decision carries its field selectors on the wire — the
@@ -220,6 +223,83 @@ final class MergeReviewTests: XCTestCase {
         XCTAssertEqual(summary.merged, 0)
         XCTAssertEqual(viewModel.candidates, [])
         XCTAssertEqual(try linkState(), .active)
+    }
+
+    // MARK: - onLinkActivated hook (US4 AS2/AS5: sign-in alone triggers the sync)
+
+    /// Counter box — the VM's hook is an ESCAPING closure and cannot capture an
+    /// `inout` parameter. Everything runs on the main actor (VM + tests), so no
+    /// synchronization is needed.
+    final private class ActivationCounter {
+        var count = 0
+    }
+
+    /// Builds a VM wired to a counter — the same seams as setUp, plus the hook.
+    private func makeCountingViewModel() -> (vm: MergeReviewViewModel, counter: ActivationCounter) {
+        let counter = ActivationCounter()
+        let vm = MergeReviewViewModel(
+            client: SyncClient(baseURL: baseURL, transport: transport,
+                               tokenProvider: { "Bearer test-token" }),
+            pushEngine: PushEngine(db: db, pusher: pusher),
+            database: db, deviceId: deviceId,
+            onLinkActivated: { counter.count += 1 })
+        return (vm, counter)
+    }
+
+    func testNoCandidatesActivationFiresOnLinkActivated() async throws {
+        let (vm, counter) = makeCountingViewModel()
+        try enqueueTank("0192f3c1-7a2b-7000-8000-0000000000a1", name: "Reef")
+        transport.respond(with: .init(status: 200, data: Data(#"{"candidates": []}"#.utf8)))
+
+        await vm.start()
+
+        // Nothing to merge — the link activates directly and fires the hook ONCE,
+        // which is what kicks off the first normal sync cycle (US4 AS2).
+        XCTAssertEqual(vm.phase, .done)
+        XCTAssertEqual(counter.count, 1)
+    }
+
+    func testConfirmActivationFiresOnLinkActivated() async throws {
+        let (vm, counter) = makeCountingViewModel()
+        transport.respond(with: .init(status: 200, data: Data(Self.candidatesFixture.utf8)))
+
+        await vm.start()
+        XCTAssertEqual(vm.phase, .reviewing)
+        // The review phase does NOT activate the link — no hook yet.
+        XCTAssertEqual(counter.count, 0)
+
+        transport.respond(with: .init(status: 200, data: Data(Self.resolveAppliedFixture.utf8)))
+        await vm.confirm([
+            MergeResolution(localEntityUuid: "0192f3c1-7a2b-7000-8000-0000000000a2",
+                            serverEntityUuid: "0192f3c1-7a2b-7000-8000-0000000000a1",
+                            decision: .keepLocal),
+            MergeResolution(localEntityUuid: "0192f3c1-7a2b-7000-8000-0000000000b2",
+                            serverEntityUuid: "0192f3c1-7a2b-7000-8000-0000000000b1",
+                            decision: .keepBoth),
+        ])
+
+        // The hook fires exactly once — after the successful resolve (AS4).
+        XCTAssertEqual(vm.phase, .done)
+        XCTAssertEqual(counter.count, 1)
+    }
+
+    func testOnLinkActivatedDoesNotFireOnFailureOrCancel() async throws {
+        let (vm, counter) = makeCountingViewModel()
+
+        // Failure path: the link stays pending_merge — no activation, no hook.
+        transport.respond(with: .init(
+            status: 403,
+            data: Data(#"{"code": "SYNC_UNKNOWN_DEVICE", "detail": "unknown device"}"#.utf8)))
+        await vm.start()
+        XCTAssertEqual(vm.phase, .failed)
+        XCTAssertEqual(counter.count, 0)
+
+        // Cancel path: the review is abandoned — sync stays disabled (AS6).
+        transport.respond(with: .init(status: 200, data: Data(Self.candidatesFixture.utf8)))
+        await vm.start()
+        XCTAssertEqual(vm.phase, .reviewing)
+        vm.cancel()
+        XCTAssertEqual(counter.count, 0)
     }
 
     // MARK: - AS3: duplicates presented with both versions, decisions sent verbatim

@@ -11,7 +11,6 @@ import Observation
 /// (AS6: sync stays disabled, local data untouched).
 struct MergeReviewView: View {
 
-    @Environment(AppEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
     let model: MergeReviewViewModel
 
@@ -157,9 +156,9 @@ struct MergeReviewView: View {
                 LabeledContent(String(localized: "merge.summary.openConflicts"), value: String(summary.openConflicts))
             }
             Button(String(localized: "merge.continue")) {
-                // The VM stays engine-free — the first normal sync cycle after
-                // the link converges the local state through the change pull.
-                env.syncEngine?.requestSync(.userRequest)
+                // The first normal sync cycle already started when the link
+                // became `active` (the VM's onLinkActivated hook) — this button
+                // only dismisses the review sheet.
                 dismiss()
             }
             .accessibilityIdentifier("merge.continue")

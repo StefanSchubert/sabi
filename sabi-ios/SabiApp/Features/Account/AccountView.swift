@@ -21,12 +21,21 @@ struct AccountView: View {
 
     var body: some View {
         Group {
-            if env.account.isSignedIn {
+            if env.account.isSessionUsable {
                 signedIn
             } else {
+                // Signed out, or the session expired while the device was
+                // offline beyond the token's validity (FR-047): prompt
+                // re-authentication instead of showing a stale "signed in"
+                // form. Local data and pending changes are untouched —
+                // sign-in re-issues the token (FR-047/FR-048).
                 SignInView()
             }
         }
+        // FR-047: re-evaluate the token state on every sheet appearance —
+        // the VM is long-lived, so a token that expired while the app ran
+        // must not keep rendering the signed-in form.
+        .onAppear { env.account.refresh() }
         .onChange(of: env.account.linkState) { _, newState in
             if newState == .pendingMerge {
                 // A new linking episode (sign-in) — a FRESH VM, so no stale

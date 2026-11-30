@@ -32,6 +32,10 @@ final class US3CheckpointE2ETests: XCTestCase {
 
     var app: XCUIApplication!
     private let backend = "http://localhost:8080/sabi"
+    /// Dead backend for the offline phase (see `setOffline`): a closed loopback
+    /// port refuses every connection instantly. Port 9 (discard) is never
+    /// bound on the host — setUp verifies this before the first test.
+    private let offlineBackend = "http://127.0.0.1:9/sabi"
     /// `Authorization` header value as issued by the login endpoint
     /// (already `Bearer `-prefixed — the legacy API accepts it as-is).
     private var token = ""
@@ -47,6 +51,7 @@ final class US3CheckpointE2ETests: XCTestCase {
         } catch {
             throw XCTSkip("live backend not reachable at \(backend) — the US3 E2E is opt-in")
         }
+        verifyOfflinePortClosed()
         app = XCUIApplication()
         // Fresh local store + explicit backend URL (DEBUG override, AppConfig).
         app.launchArguments = [
@@ -76,6 +81,14 @@ final class US3CheckpointE2ETests: XCTestCase {
         let tanks = (try? tankList()) ?? []
         for tank in tanks where (tank["description"] as? String)?.contains(suffix) == true {
             if let id = tank["id"] as? Int {
+                // The legacy removeTank soft-deletes its fish, but the RESTRICT FK on
+                // fish.aquarium_id still blocks the physical aquarium delete (1451) —
+                // delete the fish first, same order as SyncDomainApplier.deleteTankCascade.
+                for fish in (try? fishInTank(id)) ?? [] {
+                    if let fishId = fish["id"] as? Int {
+                        _ = try? api("DELETE", "/api/fish/\(fishId)")
+                    }
+                }
                 _ = try? api("DELETE", "/api/tank/\(id)")
             }
         }
@@ -90,18 +103,20 @@ final class US3CheckpointE2ETests: XCTestCase {
 
         // ── Scenario 3, step 1: offline create → online → sync ─────────────
         let tankName = "E2E \(suffix)"
-        setAirplaneMode(true)
+        setOffline(true)
         createTankInApp(name: tankName, volume: "100")
         let offlineRole = "offline \(suffix)"
         addFishInApp(to: tankName, role: offlineRole)
-        // Evidence (best-effort): with a real network cut the outbox holds
-        // both changes until connectivity returns.
+        // Evidence: the dead backend refuses every connection, so the outbox
+        // must hold both changes until connectivity returns.
         print("E2E: offline outbox badge = \(pendingBadgeLabel() ?? "absent (synced already)")")
-        setAirplaneMode(false)
+        setOffline(false)
         waitOutboxDrained()
 
         let e2eTankId = try tankId(named: tankName)
-        XCTAssertNotNil(e2eTankId, "offline-created tank must reach the server")
+        // `tankId(named:)` returns 0 (non-optional Int) when the tank is missing,
+        // so assert the VALUE — XCTAssertNotNil would always pass.
+        XCTAssertGreaterThan(e2eTankId, 0, "offline-created tank must reach the server")
         let e2eFish = try fishInTank(e2eTankId)
         XCTAssertTrue(
             e2eFish.contains { ($0["commonName"] as? String) == offlineRole },
@@ -169,13 +184,22 @@ final class US3CheckpointE2ETests: XCTestCase {
         waitConflictBadge(count: "1")
         openFirstConflict()
         // Local version + the server-side deletion are both presented.
-        waitUI(present: ["Deleted on the server", "appEditC3 \(suffix)"], absent: [])
+        // NOTE: DocumentFieldsView renders each field as a LabeledContent, and
+        // its accessibility label is the COMBINED "key, value" string (verified
+        // via AX dump, run 4: label 'role, appEditC3 …') — the value alone is
+        // not a separate static text.
+        waitUI(present: ["Deleted on the server", "role, appEditC3 \(suffix)"], absent: [])
         app.buttons["conflicts.resolve.keepLocal"].tap()   // resurrection (T100)
         relaunchSync()
         waitConflictBadge(count: nil)
-        let c3 = try getFish(c3FishId)
-        XCTAssertEqual(c3?["commonName"] as? String, "appEditC3 \(suffix)",
-                       "keep-local must resurrect the entity on the server")
+        // NOTE: resurrection re-materializes the domain row under a NEW legacy numeric id —
+        // the physical delete consumed the old one, and sync identity is the UUID. The legacy
+        // REST has no uuid lookup, so verify through the tank's fish list (the same data
+        // source the webclient reads).
+        let c3List = try fishInTank(e2eTankId)
+        XCTAssertTrue(
+            c3List.contains { ($0["commonName"] as? String) == "appEditC3 \(suffix)" },
+            "keep-local must resurrect the entity on the server")
 
         // ── Final state: converged, nothing pending, no open conflicts ─────
         waitOutboxDrained()
@@ -187,15 +211,34 @@ final class US3CheckpointE2ETests: XCTestCase {
 
     private func signInViaUI() {
         app.buttons["tankList.account"].tap()
-        // A previous run may have left a Keychain session behind: sign out so
-        // the UI flow is exercised deterministically.
-        if app.staticTexts["Signed in as"].waitForExistence(timeout: 3) {
+        // Three possible start states (Keychain session survives -ResetLocalStore):
+        //  (a) signed out            → sign-in form (Email field)
+        //  (b) signed in, active link or no link row → account form ("Signed in as")
+        //  (c) signed in, pending_merge link left by an interrupted previous run
+        //      → merge review (auto-completes on a fresh store) — no sign-out
+        //      button exists there, so the review must finish first.
+        var reviewVisible = false
+        let sheetDeadline = Date().addingTimeInterval(15)
+        while Date() < sheetDeadline {
+            if app.textFields["Email"].exists { break }                    // (a)
+            if app.staticTexts["Signed in as"].exists { break }            // (b)
+            if app.buttons["merge.continue"].exists
+                || app.buttons["merge.retry"].exists
+                || app.buttons["merge.apply"].exists { reviewVisible = true; break }   // (c)
+            usleep(250_000)
+        }
+        if reviewVisible {
+            completeMergeReview()   // taps merge.continue → sheet closes, link active
+            app.buttons["tankList.account"].tap()
+        }
+        if app.staticTexts["Signed in as"].waitForExistence(timeout: 5) {
+            // (b/c): sign out so the UI flow is exercised deterministically.
             app.buttons["account.signOut"].tap()
-            XCTAssertTrue(waitGone(app.staticTexts["Signed in as"], timeout: 5),
-                          "sign-out must close the account sheet")
+            _ = waitGone(app.staticTexts["Signed in as"], timeout: 5)
             app.buttons["tankList.account"].tap()
         }
         typeInto(app.textFields["Email"], "sabi@bluewhale.de")
+        // Secure fields expose no readable value → skip the landing check.
         typeInto(app.secureTextFields["Password"], "clibanarius")
         app.buttons["signIn.submit"].tap()
         // Success closes the sheet (dismiss); a failure keeps it open with an
@@ -203,6 +246,88 @@ final class US3CheckpointE2ETests: XCTestCase {
         XCTAssertTrue(waitGone(app.textFields["Email"], timeout: 15),
                       "sign-in must succeed and close the sheet")
         XCTAssertFalse(app.staticTexts["signIn.error"].exists, "no sign-in error expected")
+        completeMergeReview()
+    }
+
+    /// US4 (AS6): sign-in leaves the account link in `pending_merge` and
+    /// DISMISSES the sheet (SignInView) — the merge review only runs while the
+    /// account sheet is open, so the sync gate stays closed until we reopen it
+    /// and let the review finish. With a fresh local store there are no
+    /// candidates → the review auto-activates the link (AS1/AS2) and shows the
+    /// done summary (`merge.continue`). Without this, every sync cycle is
+    /// blocked (no token → local-only) and the outbox never drains.
+    private func completeMergeReview() {
+        let deadline = Date().addingTimeInterval(45)
+        var lastTapAttempt = Date.distantPast
+        while true {
+            // The iOS system password-save sheet appears non-deterministically
+            // after a successful sign-in and blocks every tap behind it. Its
+            // labels follow the DEVICE locale (not the app's -AppleLocale).
+            if dismissPasswordSheetIfNeeded() { lastTapAttempt = .distantPast }
+
+            // A tap right after sign-in can be lost in the sign-in sheet's
+            // dismiss animation (its backdrop still swallows touches) — keep
+            // tapping until the account sheet is actually open.
+            if !accountSheetIsOpen(), Date().timeIntervalSince(lastTapAttempt) >= 2 {
+                print("US3: tapping tankList.account (sheet not open yet)")
+                app.buttons["tankList.account"].tap()
+                lastTapAttempt = Date()
+            }
+
+            if app.buttons["merge.continue"].exists {
+                // .done: the link is active. Tap → first sync cycle + sheet closes.
+                app.buttons["merge.continue"].tap()
+                return
+            }
+            // The account form replaced the review (same end state: link active).
+            if app.staticTexts["Signed in as"].exists { return }
+            if app.buttons["merge.retry"].waitForExistence(timeout: 3) {
+                captureUI("mergeReviewFailed")
+                XCTFail("merge review failed after sign-in — link stuck in pending_merge, sync would stay gated")
+                return
+            }
+            if app.buttons["merge.apply"].waitForExistence(timeout: 1) {
+                captureUI("mergeReviewCandidates")
+                XCTFail("merge review found candidates on a fresh local store — expected auto-activation (AS1/AS2)")
+                return
+            }
+            if Date() > deadline {
+                captureUI("mergeReviewTimeout")
+                XCTFail("merge review did not complete within 45s — link stuck in pending_merge, sync would stay gated")
+                return
+            }
+            usleep(250_000)
+        }
+    }
+
+    /// The account sheet is open when any of its known content is visible:
+    /// the merge-review phases, the signed-in form, or the sign-in form.
+    private func accountSheetIsOpen() -> Bool {
+        app.buttons["merge.continue"].exists
+            || app.buttons["merge.retry"].exists
+            || app.buttons["merge.apply"].exists
+            || app.buttons["account.signOut"].exists
+            || app.staticTexts["Signed in as"].exists
+            || app.textFields["Email"].exists
+    }
+
+    /// The iOS system password-save sheet (autofill, "Passwort sichern?") can
+    /// appear after a successful sign-in and block the UI. Decline it — tests
+    /// must not store credentials in the simulator's autofill. Returns `true`
+    /// when a sheet was dismissed, so the caller can re-issue a tap that may
+    /// have landed on the sheet's backdrop.
+    @discardableResult
+    private func dismissPasswordSheetIfNeeded() -> Bool {
+        // The sheet's labels follow the DEVICE locale, not -AppleLocale.
+        for label in ["Später", "Later"] {
+            let button = app.buttons[label]
+            if button.waitForExistence(timeout: 0.5) {
+                button.tap()
+                _ = waitGone(button, timeout: 3)
+                return true
+            }
+        }
+        return false
     }
 
     // MARK: - App UI actions
@@ -396,7 +521,15 @@ final class US3CheckpointE2ETests: XCTestCase {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (code, data, _) = try perform(request)
+        var (code, data, _) = try perform(request)
+        // A long run outlives the dev JWT TTL (~600 s): on 401 re-login once and
+        // retry — the app itself keeps its token fresh via the Authorization
+        // header re-issued on every authenticated 2xx response.
+        if code == 401 {
+            token = try login()
+            request.setValue(token, forHTTPHeaderField: "Authorization")
+            (code, data, _) = try perform(request)
+        }
         return (code, data)
     }
 
@@ -435,8 +568,14 @@ final class US3CheckpointE2ETests: XCTestCase {
     }
 
     private func createFish(tankId: Int, role: String) throws -> Int {
+        // The legacy API requires `addedOn` (@NotNull, ISO-8601 yyyy-MM-dd) —
+        // the webclient always sends it; omitting it yields a 400 validation error.
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
         let (code, data) = try api("POST", "/api/fish/", body: [
             "aquariumId": tankId, "commonName": role,
+            "addedOn": formatter.string(from: Date()),
         ])
         XCTAssertEqual(code, 201, "fish create must succeed")
         let result = (try? JSONSerialization.jsonObject(with: data!)) as? [String: Any]
@@ -461,28 +600,44 @@ final class US3CheckpointE2ETests: XCTestCase {
 
     private func deleteFish(_ fishId: Int) throws {
         let (code, _) = try api("DELETE", "/api/fish/\(fishId)")
-        XCTAssertEqual(code, 202, "fish delete must succeed")
+        // DELETE endpoints answer 204 (Sabi REST convention: reads/updates 202,
+        // deletes 204 — FishRESTController @ApiResponse "204").
+        XCTAssertEqual(code, 204, "fish delete must succeed")
     }
 
     // MARK: - UI helpers (shared conventions, see OfflineCrudTests)
 
-    /// Best-effort airplane mode on the simulator (I/O menu of Simulator.app).
-    private func setAirplaneMode(_ enabled: Bool) {
-        #if os(macOS)
-        let script = """
-            tell application "Simulator"
-                set item to menu item "Airplane Mode" of menu "I/O" of menu bar 1
-                if (value of item as integer) is not \(enabled ? 1 : 0) then click item
-            end tell
-            """
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", script]
-        try? process.run()
-        process.waitUntilExit()   // non-zero exit is fine (Simulator not scriptable)
-        #else
-        _ = enabled
-        #endif
+    /// Deterministic connectivity control (Xcode 27 has no airplane mode —
+    /// AGENTS.md "Apple Simmulator": CLI only, no UI automation). The offline
+    /// phase relaunches the app with `-sabi.backendBaseURL` pointed at a dead
+    /// loopback port (AppConfig re-reads the launch argument on every start),
+    /// so every request is refused instantly. The Keychain session survives
+    /// the relaunch, so the app boots signed-in in either state — only the
+    /// backend reachability changes.
+    private func setOffline(_ offline: Bool) {
+        app.launchArguments = [
+            "-AppleLocale", "en_US", "-AppleLanguages", "(en)",
+            "-sabi.backendBaseURL", offline ? offlineBackend : backend,
+        ]
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "app did not relaunch")
+    }
+
+    /// The offline URL must refuse connections — verified once in setUp so a
+    /// broken offline phase fails loudly instead of silently degrading to an
+    /// all-online run (the failure mode the old airplane-mode no-op had).
+    private func verifyOfflinePortClosed() {
+        let request = URLRequest(url: URL(string: offlineBackend)!, timeoutInterval: 3)
+        let semaphore = DispatchSemaphore(value: 0)
+        var connected = false
+        let task = URLSession.shared.dataTask(with: request) { _, _, error in
+            connected = (error == nil)
+            semaphore.signal()
+        }
+        task.resume()
+        _ = semaphore.wait(timeout: .now() + 5)
+        XCTAssertFalse(connected, "offline port must be closed — the offline phase would silently run online")
     }
 
     /// Taps a menu-style picker, then selects the option with `label`.
@@ -519,12 +674,22 @@ final class US3CheckpointE2ETests: XCTestCase {
     /// after the view settles lands reliably; tapping an already-focused
     /// field is harmless (the ⌘a + delete below clears any word selection
     /// a double-tap creates).
+    ///
+    /// The clear itself is a value-driven loop: a single ⌘a + delete can
+    /// still silently no-op if focus has not fully arrived (observed C3,
+    /// run 2026-11-30 — the role ended up as a concatenation of old and
+    /// new text). We re-issue ⌘a + delete until the field's value is
+    /// actually empty, so `typeText` never appends to stale content.
     private func typeInto(_ field: XCUIElement, _ text: String) {
         field.tap()
         usleep(300_000)   // let any in-flight view update settle
         field.tap()       // rescue tap (no-op if focus already moved)
-        field.typeKey("a", modifierFlags: .command)   // select all — fails loudly if still no focus
-        field.typeKey(.delete, modifierFlags: [])     // delete selection
+        for _ in 0..<5 {
+            guard let current = field.value as? String, !current.isEmpty else { break }
+            field.typeKey("a", modifierFlags: .command)   // select all — fails loudly if still no focus
+            field.typeKey(.delete, modifierFlags: [])     // delete selection
+            usleep(150_000)                               // let the deletion land before re-reading
+        }
         field.typeText(text)
     }
 

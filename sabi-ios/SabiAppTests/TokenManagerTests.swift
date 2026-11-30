@@ -171,6 +171,42 @@ final class TokenManagerTests: XCTestCase {
         XCTAssertNil(try store.load())
     }
 
+    // MARK: - Backend re-issued tokens (sliding TTL, FR-047)
+
+    /// The backend re-issues the JWT on every authenticated response; the sync
+    /// client forwards it here. The stored email is kept, only the token changes.
+    func testApplyRenewedTokenReplacesTokenAndKeepsEmail() throws {
+        let old = jwt(exp: now.timeIntervalSince1970 + 3600)
+        let renewed = jwt(exp: now.timeIntervalSince1970 + 7200)
+        try store.save(.init(email: "sabi@bluewhale.de", token: old))
+
+        manager.applyRenewedToken(renewed, sentWith: old)
+
+        let creds = try XCTUnwrap(store.load())
+        XCTAssertEqual(creds.email, "sabi@bluewhale.de")
+        XCTAssertEqual(JWTExpiry.expiry(of: creds.token),
+                       Date(timeIntervalSince1970: now.timeIntervalSince1970 + 7200))
+    }
+
+    /// Signed out: a late response must not resurrect a cleared session.
+    func testApplyRenewedTokenIsNoOpWhenSignedOut() {
+        manager.applyRenewedToken(jwt(exp: now.timeIntervalSince1970 + 7200), sentWith: jwt(exp: 0))
+        XCTAssertNil(try store.load())
+    }
+
+    /// The user signed out and re-signed in (as another account) while a
+    /// request was in flight: the stored token no longer matches `sentWith` →
+    /// the late renewal is dropped instead of overwriting the current session.
+    func testApplyRenewedTokenIsNoOpWhenStoredTokenChanged() throws {
+        let sent = jwt(exp: now.timeIntervalSince1970 + 3600)
+        let current = jwt(exp: now.timeIntervalSince1970 + 4000)
+        try store.save(.init(email: "sabi@bluewhale.de", token: current))
+
+        manager.applyRenewedToken(jwt(exp: now.timeIntervalSince1970 + 7200), sentWith: sent)
+
+        XCTAssertEqual(try store.load()?.token, current)
+    }
+
     // MARK: - FR-047: local data and pending changes are untouched
 
     func testExpiredTokenCycleNeverTouchesLocalData() async throws {

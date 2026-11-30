@@ -43,6 +43,14 @@ final class AccountViewModel {
     /// Whether a credential set is stored (signed in).
     var isSignedIn: Bool { state != .signedOut }
 
+    /// Whether the stored session is currently USABLE — `false` when signed
+    /// out or the token has expired (FR-047: the UI then offers sign-in
+    /// again — an expired session must not masquerade as a live one).
+    var isSessionUsable: Bool {
+        if case .valid = state { return true }
+        return false
+    }
+
     /// The account link state (US4) — nil when signed out or the store is
     /// unavailable. `pendingMerge` means the merge review must run before sync
     /// is allowed (AS6); read fresh per render (cheap single-row lookup).

@@ -396,6 +396,92 @@ final class SyncClientTests: XCTestCase {
         }
     }
 
+    // MARK: - Token renewal (sliding TTL, FR-047)
+
+    /// Records the `(sent, renewed)` pairs the client forwards to the refresher.
+    private final class RenewalRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var recorded: [(String, String)] = []
+
+        var calls: [(String, String)] {
+            lock.lock(); defer { lock.unlock() }
+            return recorded
+        }
+
+        func record(_ sent: String, _ renewed: String) {
+            lock.lock(); defer { lock.unlock() }
+            recorded.append((sent, renewed))
+        }
+    }
+
+    private func clientWithRefresher(_ recorder: RenewalRecorder) -> SyncClient {
+        let token = self.token
+        return SyncClient(
+            baseURL: baseURL,
+            transport: transport,
+            tokenProvider: { token },
+            tokenRefresher: recorder.record)
+    }
+
+    /// A minimal decodable 200 session payload.
+    private let renewalSessionPayload = Data(#"{"negotiatedProtocolVersion":"1"}"#.utf8)
+
+    func testRenewedTokenIn200ResponseIsForwardedToRefresher() async throws {
+        let recorder = RenewalRecorder()
+        transport.respond(with: .init(
+            status: 200, data: renewalSessionPayload,
+            headers: ["Authorization": "Bearer renewed-token"]))
+
+        _ = try await clientWithRefresher(recorder)
+            .startSession(deviceId: "d", supportedProtocolVersions: ["1.0"])
+
+        // (tokenSent, tokenRenewed) — the wiring persists only if the stored
+        // credential still matches `tokenSent`.
+        let calls = recorder.calls
+        XCTAssertEqual(calls.count, 1)
+        XCTAssertEqual(calls.first?.0, token)
+        XCTAssertEqual(calls.first?.1, "Bearer renewed-token")
+    }
+
+    func testEchoedTokenDoesNotTriggerRefresher() async {
+        let recorder = RenewalRecorder()
+        // The backend re-issues per request, but within the same second the
+        // JWT (exp granularity) can be byte-identical — an echo is a no-op.
+        transport.respond(with: .init(
+            status: 200, data: renewalSessionPayload,
+            headers: ["Authorization": token]))
+
+        _ = try? await clientWithRefresher(recorder)
+            .startSession(deviceId: "d", supportedProtocolVersions: ["1.0"])
+
+        XCTAssertEqual(recorder.calls.count, 0)
+    }
+
+    func testErrorResponseDoesNotTriggerRefresher() async {
+        let recorder = RenewalRecorder()
+        transport.respond(with: .init(
+            status: 401, data: Data(),
+            headers: ["Authorization": "Bearer renewed-token"]))
+
+        let client = clientWithRefresher(recorder)
+        await assertSyncError(.unauthorized, client: client) {
+            try await $0.startSession(deviceId: "d", supportedProtocolVersions: ["1.0"])
+        }
+
+        // A 401 response must never persist a token — the session is unusable.
+        XCTAssertEqual(recorder.calls.count, 0)
+    }
+
+    func testMissingHeaderDoesNotTriggerRefresher() async throws {
+        let recorder = RenewalRecorder()
+        transport.respond(with: .init(status: 200, data: renewalSessionPayload))
+
+        _ = try await clientWithRefresher(recorder)
+            .startSession(deviceId: "d", supportedProtocolVersions: ["1.0"])
+
+        XCTAssertEqual(recorder.calls.count, 0)
+    }
+
     // MARK: - Helpers
 
     private func assertSyncError(

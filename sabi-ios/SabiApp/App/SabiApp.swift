@@ -176,8 +176,10 @@ final class AppEnvironment {
 
     /// US4 (T072): builds the merge review view model for this device — nil
     /// when the store, the device identity, or the sync client is unavailable.
-    /// The VM stays engine-free: after a successful review the caller triggers
-    /// the first normal sync cycle (`SyncEngine.requestSync(.userRequest)`).
+    /// The VM stays engine-free: it invokes its `onLinkActivated` hook the moment
+    /// the link becomes `active`, and this factory wires that hook to the first
+    /// normal sync cycle (`SyncEngine.requestSync(.userRequest)`) — so sign-in
+    /// alone triggers the initial sync (US4 AS2), no manual "continue" tap needed.
     ///
     /// The review gets its OWN, ungated token provider. It is part of the
     /// LINKING flow — it is what moves the link `pending_merge` → `active` — so
@@ -200,7 +202,12 @@ final class AppEnvironment {
             client: reviewClient,
             pushEngine: PushEngine(db: db, pusher: ClientPusher(client: reviewClient, sessionCache: sessionCache)),
             database: db,
-            deviceId: deviceId)
+            deviceId: deviceId,
+            onLinkActivated: { [weak self] in
+                // The link just became `active` — start the first normal sync
+                // cycle now, so sign-in alone converges the local state (US4 AS2).
+                self?.syncEngine?.requestSync(.userRequest)
+            })
     }
 
     /// US7 (T081): builds the consent view model for this device — nil when

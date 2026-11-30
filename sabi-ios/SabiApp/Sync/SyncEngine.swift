@@ -345,7 +345,13 @@ final class SyncEngine {
         let now = Date()
         lastSuccess = now
         state = .success(lastSync: now)
-        E2EDebug.log("runCycle SUCCEEDED (lastSync=\(now))")
+        // e2e (T090): the local measurement count right after a successful
+        // cycle — the UI tests read this from e2e-debug.log as pull proof
+        // (the simulator test target cannot run the sqlite3 CLI itself).
+        let count = try? db.dbQueue.read { database in
+            try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM measurement WHERE deleted = 0")
+        }
+        E2EDebug.log("runCycle SUCCEEDED (lastSync=\(now), localMeasurements=\(count ?? -1))")
     }
 
     // MARK: - Ack (R6)

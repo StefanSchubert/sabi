@@ -5,7 +5,7 @@ import GRDB
 ///
 /// Soft-deleted via `deleted = 1` (tombstone); `revision` is the per-entity
 /// monotonic sync counter (R5). Lists filter on `deleted = 0`.
-struct Tank: Identifiable, Sendable {
+struct Tank: Identifiable, Sendable, Equatable {
     let id: String
     var name: String
     var volume: Int64?

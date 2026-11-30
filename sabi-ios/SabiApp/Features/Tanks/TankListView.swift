@@ -133,8 +133,25 @@ struct TankListView: View {
             DataLocationView()
         }
         .onAppear(perform: reload)
+        .task { await observeTanks() }
         .task { await observePendingCount() }
         .task { await observeConflictCount() }
+    }
+
+    /// Keeps the tank list live (US3 FR-018): a sync cycle can apply remote
+    /// tank changes (create / update / tombstone) at any moment — the list must
+    /// follow without a view re-appearance (same reasoning as the pending badge,
+    /// US1 AS4). The task cancels with the view.
+    private func observeTanks() async {
+        guard let db = env.db else { return }
+        do {
+            for try await rows in db.tankList.values(in: db.dbQueue) {
+                tanks = rows
+            }
+        } catch {
+            // Storage failure — the list keeps its last value; the next view
+            // appearance reloads it. Nothing is lost (the store is durable).
+        }
     }
 
     /// Keeps the pending badge live (US1 AS4): a background sync cycle can

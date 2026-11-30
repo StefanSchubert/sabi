@@ -90,9 +90,11 @@ struct MergeResolveResponse: Sendable, Equatable {
 /// 4. **Cancel** (AS6) — the link becomes `cancelled`, sync stays disabled, and
 ///    NO resolve request is sent; local data is untouched.
 ///
-/// The VM is engine-free: after a successful review the caller triggers the
-/// first normal sync cycle (`SyncEngine.requestSync(.userRequest)`), which
-/// converges the local state through the existing change pull.
+/// The VM is engine-free: when the link becomes `active` (either directly in
+/// `start()` with no candidates, or after a successful resolve in `confirm()`)
+/// the VM invokes its `onLinkActivated` hook. The app wires that hook to
+/// `SyncEngine.requestSync(.userRequest)`, which converges the local state
+/// through the existing change pull.
 @MainActor @Observable
 final class MergeReviewViewModel {
 
@@ -111,6 +113,10 @@ final class MergeReviewViewModel {
     private let pushEngine: PushEngine
     private let database: AppDatabase
     private let deviceId: String
+    /// Invoked exactly when the link becomes `active` (no-candidates path of
+    /// `start()`, or after a successful resolve in `confirm()`). The app wires
+    /// it to the first normal sync cycle; unit tests may observe it directly.
+    private let onLinkActivated: () -> Void
 
     private(set) var phase: Phase = .idle
     /// The suspected duplicates (both versions each), shown in `.reviewing`.
@@ -127,11 +133,18 @@ final class MergeReviewViewModel {
     /// (keyed by `localEntityUuid`); unselected fields keep the local value.
     var serverFields: [String: Set<String>] = [:]
 
-    init(client: SyncClient, pushEngine: PushEngine, database: AppDatabase, deviceId: String) {
+    init(
+        client: SyncClient,
+        pushEngine: PushEngine,
+        database: AppDatabase,
+        deviceId: String,
+        onLinkActivated: @escaping () -> Void = {}
+    ) {
         self.client = client
         self.pushEngine = pushEngine
         self.database = database
         self.deviceId = deviceId
+        self.onLinkActivated = onLinkActivated
     }
 
     /// Runs the pre-link push + detection (US4 AS1–AS3). Never throws —
@@ -179,6 +192,9 @@ final class MergeReviewViewModel {
             }
             summary = MergeSummary(uploaded: uploaded, merged: 0, openConflicts: 0)
             phase = .done
+            // The link is active — kick off the first normal sync cycle so the
+            // local state converges through the change pull (US4 AS2/AS5).
+            onLinkActivated()
         } else {
             phase = .reviewing
         }
@@ -213,6 +229,9 @@ final class MergeReviewViewModel {
             merged: applied,
             openConflicts: Int(response.openConflicts))
         phase = .done
+        // The link is active — kick off the first normal sync cycle so the
+        // local state converges through the change pull (US4 AS2/AS5).
+        onLinkActivated()
     }
 
     /// Cancels the review (US4 AS6): the link becomes `cancelled`, sync stays

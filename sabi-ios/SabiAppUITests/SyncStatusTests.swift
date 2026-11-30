@@ -28,6 +28,10 @@ final class SyncStatusTests: XCTestCase {
 
     var app: XCUIApplication!
     private let backend = "http://localhost:8080/sabi"
+    /// Dead backend for the offline phase (see `setOffline`): a closed loopback
+    /// port refuses every connection instantly. Port 9 (discard) is never
+    /// bound on the host — setUp verifies this before the first test.
+    private let offlineBackend = "http://127.0.0.1:9/sabi"
     /// `Authorization` header value as issued by the login endpoint
     /// (already `Bearer `-prefixed — the legacy API accepts it as-is).
     private var token = ""
@@ -43,6 +47,7 @@ final class SyncStatusTests: XCTestCase {
         } catch {
             throw XCTSkip("live backend not reachable at \(backend) — the US5 E2E is opt-in")
         }
+        verifyOfflinePortClosed()
         app = XCUIApplication()
         // Fresh local store + explicit backend URL (DEBUG override, AppConfig).
         app.launchArguments = [
@@ -112,7 +117,7 @@ final class SyncStatusTests: XCTestCase {
 
         // Offline: a local change goes into the outbox. The backend is
         // unreachable — and the pending count must STILL be reported (FR-039).
-        setAirplaneMode(true)
+        setOffline(true)
         createTankInApp(name: "Offline \(suffix)", volume: "100")
 
         openStatusSurface()
@@ -120,10 +125,12 @@ final class SyncStatusTests: XCTestCase {
         captureUI("statusOfflinePending")
 
         // Online again: the change syncs out; both facts update independently.
-        setAirplaneMode(false)
+        // `setOffline(false)` relaunched the app → we are at the root (tank list),
+        // so NO goBack() here: a blind back tap at the root opens the FIRST nav-bar
+        // button (Conflicts), not a parent view.
+        setOffline(false)
         waitOutboxDrained()
 
-        goBack()
         openStatusSurface()
         waitUI(present: ["Reachable", "0"], absent: [])
         captureUI("statusOnlineDrained")
@@ -140,7 +147,7 @@ final class SyncStatusTests: XCTestCase {
         // Offline local change → the sync attempt fails (transport). The status
         // surface must show a human-readable reason, and the change stays
         // pending — not lost (FR-029/US5 AS3).
-        setAirplaneMode(true)
+        setOffline(true)
         createTankInApp(name: "FailedSync \(suffix)", volume: "100")
 
         openStatusSurface()
@@ -150,10 +157,10 @@ final class SyncStatusTests: XCTestCase {
         captureUI("statusFailedSync")
 
         // Recovery: online again → the change syncs out, the failure clears.
-        setAirplaneMode(false)
+        // Relaunch → root state, so no goBack() (see testReachableAndPendingAreSeparateFacts).
+        setOffline(false)
         waitOutboxDrained()
 
-        goBack()
         openStatusSurface()
         waitUI(present: ["Reachable", "0"], absent: [])
         // Give the view a moment to re-read the cleared failure state.
@@ -183,7 +190,11 @@ final class SyncStatusTests: XCTestCase {
         try updateFishRole(fishId, role: "serverEdit \(suffix)")
 
         openTank(tankName)
-        editFishRole("serverEdit \(suffix)", to: "appEdit \(suffix)")   // outbox trigger syncs
+        // The app must NOT have pulled the server edit yet — the local document
+        // still carries the STALE name (same recipe as US3 C2). Editing under the
+        // stale name is what makes the push conflict (C2); a fresh pull would
+        // rebase the edit and no conflict could occur.
+        editFishRole(role, to: "appEdit \(suffix)")   // outbox trigger syncs
         relaunchSync()
         waitConflictBadge(count: "1")
 
@@ -198,6 +209,12 @@ final class SyncStatusTests: XCTestCase {
             NSPredicate(format: "identifier BEGINSWITH 'conflicts.row.'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "the resolution view must list the conflict")
         captureUI("resolutionViewFromStatus")
+        // The row is a LISTENER entry — the resolve buttons live in the detail
+        // view that opens on tap (C2: keepLocal/keepRemote).
+        row.tap()
+        XCTAssertTrue(
+            app.buttons["conflicts.resolve.keepRemote"].waitForExistence(timeout: 10),
+            "the C2 resolution view must offer keep-remote")
 
         // Converge: keep the server version, leave the account as found.
         app.buttons["conflicts.resolve.keepRemote"].tap()
@@ -235,15 +252,34 @@ final class SyncStatusTests: XCTestCase {
 
     private func signInViaUI() {
         app.buttons["tankList.account"].tap()
-        // A previous run may have left a Keychain session behind: sign out so
-        // the UI flow is exercised deterministically.
-        if app.staticTexts["Signed in as"].waitForExistence(timeout: 3) {
+        // Three possible start states (Keychain session survives -ResetLocalStore):
+        //  (a) signed out            → sign-in form (Email field)
+        //  (b) signed in, active link or no link row → account form ("Signed in as")
+        //  (c) signed in, pending_merge link left by an interrupted previous run
+        //      → merge review (auto-completes on a fresh store) — no sign-out
+        //      button exists there, so the review must finish first.
+        var reviewVisible = false
+        let sheetDeadline = Date().addingTimeInterval(15)
+        while Date() < sheetDeadline {
+            if app.textFields["Email"].exists { break }                    // (a)
+            if app.staticTexts["Signed in as"].exists { break }            // (b)
+            if app.buttons["merge.continue"].exists
+                || app.buttons["merge.retry"].exists
+                || app.buttons["merge.apply"].exists { reviewVisible = true; break }   // (c)
+            usleep(250_000)
+        }
+        if reviewVisible {
+            completeMergeReview()   // taps merge.continue → sheet closes, link active
+            app.buttons["tankList.account"].tap()
+        }
+        if app.staticTexts["Signed in as"].waitForExistence(timeout: 5) {
+            // (b/c): sign out so the UI flow is exercised deterministically.
             app.buttons["account.signOut"].tap()
-            XCTAssertTrue(waitGone(app.staticTexts["Signed in as"], timeout: 5),
-                          "sign-out must close the account sheet")
+            _ = waitGone(app.staticTexts["Signed in as"], timeout: 5)
             app.buttons["tankList.account"].tap()
         }
         typeInto(app.textFields["Email"], "sabi@bluewhale.de")
+        // Secure fields expose no readable value → skip the landing check.
         typeInto(app.secureTextFields["Password"], "clibanarius")
         app.buttons["signIn.submit"].tap()
         // Success closes the sheet (dismiss); a failure keeps it open with an
@@ -251,6 +287,106 @@ final class SyncStatusTests: XCTestCase {
         XCTAssertTrue(waitGone(app.textFields["Email"], timeout: 15),
                       "sign-in must succeed and close the sheet")
         XCTAssertFalse(app.staticTexts["signIn.error"].exists, "no sign-in error expected")
+        completeMergeReview()
+        closeAccountSheetIfNeeded()
+    }
+
+    /// The merge review can finish while the account sheet is still open: as soon
+    /// as `linkState` flips to active, AccountView swaps the review for the
+    /// signed-in form BEFORE the `.done` summary (with `merge.continue`) renders,
+    /// so `completeMergeReview` returns with the sheet still covering the tank
+    /// list. Close it so the tests can operate on the root view again.
+    private func closeAccountSheetIfNeeded() {
+        let deadline = Date().addingTimeInterval(10)
+        while accountSheetIsOpen() && Date() < deadline {
+            if app.buttons["account.close"].waitForExistence(timeout: 1) {
+                app.buttons["account.close"].tap()
+            } else {
+                // Sheet open but not the signed-in form (mid-swap) — wait for it to settle.
+                usleep(250_000)
+            }
+        }
+    }
+
+    /// US4 (AS6): sign-in leaves the account link in `pending_merge` and
+    /// DISMISSES the sheet (SignInView) — the merge review only runs while the
+    /// account sheet is open, so the sync gate stays closed until we reopen it
+    /// and let the review finish. With a fresh local store there are no
+    /// candidates → the review auto-activates the link (AS1/AS2) and shows the
+    /// done summary (`merge.continue`). Without this, every later sync cycle is
+    /// blocked (no token → local-only) and the outbox never drains.
+    private func completeMergeReview() {
+        let deadline = Date().addingTimeInterval(45)
+        var lastTapAttempt = Date.distantPast
+        while true {
+            // The iOS system password-save sheet appears non-deterministically
+            // after a successful sign-in and blocks every tap behind it. Its
+            // labels follow the DEVICE locale (not the app's -AppleLocale).
+            if dismissPasswordSheetIfNeeded() { lastTapAttempt = .distantPast }
+
+            // A tap right after sign-in can be lost in the sign-in sheet's
+            // dismiss animation (its backdrop still swallows touches) — keep
+            // tapping until the account sheet is actually open.
+            if !accountSheetIsOpen(), Date().timeIntervalSince(lastTapAttempt) >= 2 {
+                print("SyncStatusTests: tapping tankList.account (sheet not open yet)")
+                app.buttons["tankList.account"].tap()
+                lastTapAttempt = Date()
+            }
+
+            if app.buttons["merge.continue"].exists {
+                // .done: the link is active. Tap → first sync cycle + sheet closes.
+                app.buttons["merge.continue"].tap()
+                return
+            }
+            // The account form replaced the review (same end state: link active).
+            if app.staticTexts["Signed in as"].exists { return }
+            if app.buttons["merge.retry"].waitForExistence(timeout: 3) {
+                captureUI("mergeReviewFailed")
+                XCTFail("merge review failed after sign-in — link stuck in pending_merge, sync would stay gated")
+                return
+            }
+            if app.buttons["merge.apply"].waitForExistence(timeout: 1) {
+                captureUI("mergeReviewCandidates")
+                XCTFail("merge review found candidates on a fresh local store — expected auto-activation (AS1/AS2)")
+                return
+            }
+            if Date() > deadline {
+                captureUI("mergeReviewTimeout")
+                XCTFail("merge review did not complete within 45s — link stuck in pending_merge, sync would stay gated")
+                return
+            }
+            usleep(250_000)
+        }
+    }
+
+    /// The account sheet is open when any of its known content is visible:
+    /// the merge-review phases, the signed-in form, or the sign-in form.
+    private func accountSheetIsOpen() -> Bool {
+        app.buttons["merge.continue"].exists
+            || app.buttons["merge.retry"].exists
+            || app.buttons["merge.apply"].exists
+            || app.buttons["account.signOut"].exists
+            || app.staticTexts["Signed in as"].exists
+            || app.textFields["Email"].exists
+    }
+
+    /// The iOS system password-save sheet (autofill, "Passwort sichern?") can
+    /// appear after a successful sign-in and block the UI. Decline it — tests
+    /// must not store credentials in the simulator's autofill. Returns `true`
+    /// when a sheet was dismissed, so the caller can re-issue a tap that may
+    /// have landed on the sheet's backdrop.
+    @discardableResult
+    private func dismissPasswordSheetIfNeeded() -> Bool {
+        // The sheet's labels follow the DEVICE locale, not -AppleLocale.
+        for label in ["Später", "Later"] {
+            let button = app.buttons[label]
+            if button.waitForExistence(timeout: 0.5) {
+                button.tap()
+                _ = waitGone(button, timeout: 3)
+                return true
+            }
+        }
+        return false
     }
 
     // MARK: - App UI actions (shared conventions, see US3CheckpointE2ETests)
@@ -384,23 +520,37 @@ final class SyncStatusTests: XCTestCase {
         field.typeText(text)
     }
 
-    /// Best-effort airplane mode on the simulator (I/O menu of Simulator.app).
-    private func setAirplaneMode(_ enabled: Bool) {
-        #if os(macOS)
-        let script = """
-            tell application "Simulator"
-                set item to menu item "Airplane Mode" of menu "I/O" of menu bar 1
-                if (value of item as integer) is not \(enabled ? 1 : 0) then click item
-            end tell
-            """
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", script]
-        try? process.run()
-        process.waitUntilExit()   // non-zero exit is fine (Simulator not scriptable)
-        #else
-        _ = enabled
-        #endif
+    /// Deterministic connectivity control (Xcode 27 has no airplane mode —
+    /// AGENTS.md "Apple Simmulator": CLI only, no UI automation). The offline
+    /// phase relaunches the app with `-sabi.backendBaseURL` pointed at a dead
+    /// loopback port (AppConfig re-reads the launch argument on every start),
+    /// so every request is refused instantly. The Keychain session survives
+    /// the relaunch, so the app boots signed-in in either state — only the
+    /// backend reachability changes.
+    private func setOffline(_ offline: Bool) {
+        app.launchArguments = [
+            "-AppleLocale", "en_US", "-AppleLanguages", "(en)",
+            "-sabi.backendBaseURL", offline ? offlineBackend : backend,
+        ]
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "app did not relaunch")
+    }
+
+    /// The offline URL must refuse connections — verified once in setUp so a
+    /// broken offline phase fails loudly instead of silently degrading to an
+    /// all-online run (the failure mode the old airplane-mode no-op had).
+    private func verifyOfflinePortClosed() {
+        let request = URLRequest(url: URL(string: offlineBackend)!, timeoutInterval: 3)
+        let semaphore = DispatchSemaphore(value: 0)
+        var connected = false
+        let task = URLSession.shared.dataTask(with: request) { _, _, error in
+            connected = (error == nil)
+            semaphore.signal()
+        }
+        task.resume()
+        _ = semaphore.wait(timeout: .now() + 5)
+        XCTAssertFalse(connected, "offline port must be closed — the offline phase would silently run online")
     }
 
     /// Pops the navigation stack via the system back button. XCUIApplication
@@ -470,7 +620,15 @@ final class SyncStatusTests: XCTestCase {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (code, data, _) = try perform(request)
+        var (code, data, _) = try perform(request)
+        // A long run outlives the dev JWT TTL (~600 s): on 401 re-login once and
+        // retry — the app itself keeps its token fresh via the Authorization
+        // header re-issued on every authenticated 2xx response.
+        if code == 401 {
+            token = try login()
+            request.setValue(token, forHTTPHeaderField: "Authorization")
+            (code, data, _) = try perform(request)
+        }
         return (code, data)
     }
 
