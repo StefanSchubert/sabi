@@ -6,9 +6,9 @@ import SwiftUI
 /// The label is EXACTLY the count string (e.g. "19") — no custom
 /// accessibilityLabel, so VoiceOver and UI tests read the raw number.
 ///
-/// Background is the theme primary #0369a1 (UI style guide), NOT Color.teal:
-/// white on #0369a1 is 5.7:1 (WCAG AA for normal text); white on Color.teal
-/// is only ~2.4:1 (T035 accessibility pass).
+/// Background is the Aquamarin theme primary #0F766E (Theme.primary):
+/// white on it is 5.5:1 (WCAG AA for normal text) — the same reasoning as
+/// the original #0369a1 choice (T035 accessibility pass).
 struct SyncPendingBadge: View {
     let count: Int
 
@@ -19,7 +19,7 @@ struct SyncPendingBadge: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 2)
-                .background(Capsule().fill(Color(red: 3/255, green: 105/255, blue: 161/255)))
+                .background(Capsule().fill(Theme.primary))
                 .accessibilityIdentifier("sync.pendingBadge")
         }
     }
@@ -194,8 +194,8 @@ struct TankListView: View {
 }
 
 /// The open-conflict badge on the toolbar entry point (T058): hidden at 0.
-/// White on #b91c1c (red-700) is 5.9:1 — WCAG AA for normal text; the red
-/// signals "needs attention" (unlike the blue pending badge).
+/// White on #b91c1c (Theme.danger) is 5.9:1 — WCAG AA for normal text; the
+/// red signals "needs attention" (unlike the aquamarine pending badge).
 struct ConflictCountBadge: View {
     let count: Int
 
@@ -206,7 +206,7 @@ struct ConflictCountBadge: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 2)
-                .background(Capsule().fill(Color(red: 185/255, green: 28/255, blue: 28/255)))
+                .background(Capsule().fill(Theme.danger))
                 .accessibilityIdentifier("conflicts.badge")
         }
     }

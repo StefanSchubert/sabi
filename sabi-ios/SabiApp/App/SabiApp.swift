@@ -281,13 +281,18 @@ struct RootView: View {
     @Environment(AppEnvironment.self) private var env
 
     var body: some View {
-        if let db = env.db {
-            NavigationStack {
-                TankListView()
+        Group {
+            if let db = env.db {
+                NavigationStack {
+                    TankListView()
+                }
+            } else {
+                BootErrorView(error: env.bootError ?? .unknown("Unknown error"))
             }
-        } else {
-            BootErrorView(error: env.bootError ?? .unknown("Unknown error"))
         }
+        // Aquamarin design: the app-wide tint (prominent buttons, toggles,
+        // selections, links) — deep aquamarine, white text 5.5:1 (WCAG AA).
+        .tint(Theme.primary)
     }
 }
 
