@@ -1,9 +1,12 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="iOS: SabiApp local Docker (Simulator)" type="ShConfigurationType" XML_SAVE_CFG="true">
-    <option name="filePath" value="$PROJECT_DIR$/sabi-ios/ios_local_dev.sh" />
+  <configuration default="false" name="iOS: SabiApp local Docker (Simulator)" type="GroovyScriptRunConfiguration" factoryName="Groovy script">
+    <option name="addClasspath" value="false" />
+    <option name="alternativeJrePathEnabled" value="false" />
+    <option name="debug" value="false" />
     <option name="params" value="" />
-    <option name="scriptName" value="" />
-    <option name="scriptText" value="" />
+    <option name="path" value="$PROJECT_DIR$/sabi-ios/ios_local_dev.groovy" />
+    <option name="shortenClasspath" value="NONE" />
+    <option name="vmparams" value="" />
     <option name="workDir" value="$PROJECT_DIR$/sabi-ios" />
   </configuration>
 </component>

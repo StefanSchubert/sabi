@@ -221,13 +221,17 @@ override `SIM_UDID`.
 **Option 1.4 — IntelliJ run configuration (shared, in the project)**
 
 A shared run configuration **`iOS: SabiApp local Docker (Simulator)`** is stored
-in the project under `.run/` — it executes `sabi-ios/ios_local_dev.sh`. It
-appears in the run dropdown next to the Java/Maven configurations; select it and
-press ▶. The same overrides as Option 1.3 (`SIM_UDID`, `SABI_BACKEND_URL`,
-`RESET=1`) can be set as environment variables in the configuration. If a fresh
-checkout does not pick it up, recreate it as *Run → Edit Configurations → + →
-Shell Script* with script path `sabi-ios/ios_local_dev.sh` and working directory
-`sabi-ios`.
+in the project under `.run/` — it appears in the run dropdown next to the
+Java/Maven configurations; select it and press ▶.
+
+IntelliJ IDEA has no native "Shell Script" run-configuration type (that is a
+WebStorm-family feature), so the shared configuration is a **Groovy script**
+configuration (bundled Groovy plugin): it runs `sabi-ios/ios_local_dev.groovy`,
+a thin launcher that delegates to `sabi-ios/ios_local_dev.sh`. Same overrides
+as Option 1.3 — set `SIM_UDID`, `SABI_BACKEND_URL`, `RESET=1` as environment
+variables in the configuration. If a fresh checkout does not pick it up,
+recreate it as *Run → Edit Configurations → + → Groovy script* with script path
+`sabi-ios/ios_local_dev.groovy` and working directory `sabi-ios`.
 
 #### Configuration management — how the client is pointed at a backend
 
