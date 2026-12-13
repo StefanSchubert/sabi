@@ -1,8 +1,9 @@
 {
-  "version": "1.2.4.dev0",
+  "version": "1.4.6.dev0",
   "integration_state_schema": 1,
   "installed_integrations": [
-    "generic"
+    "generic",
+    "opencode"
   ],
   "integration_settings": {
     "generic": {
@@ -11,6 +12,10 @@
       "parsed_options": {
         "commands_dir": ".ai/commands/"
       },
+      "invoke_separator": "."
+    },
+    "opencode": {
+      "script": "sh",
       "invoke_separator": "."
     }
   },

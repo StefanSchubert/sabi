@@ -10,6 +10,13 @@ german from previous contributions, please translate them to english.
 - Keep responses concise and action-oriented
 - Technical discussions on equal footing
 
+## Response Timestamp (MANDATORY)
+
+Prefix every reply with the current local time in `[HH:MM]` format, e.g. `[13:45]:`.
+
+The agent does NOT know the current time by default — fetch it via `date +%H:%M` in the terminal
+before replying (reuse a value fetched earlier in the same session only if it is still current).
+
 ## Context Management (MANDATORY)
 **Token Status Reporting**: ALWAYS end your response with token count in format:
 ```
@@ -17,13 +24,13 @@ german from previous contributions, please translate them to english.
 ```
 
 **Context Refresh Protocol**:
-- Every 50k tokens: Re-read AGENTS.md explicitly
-- At 80-100k tokens: Recommend session restart to user
+- Every 60k tokens: Re-read AGENTS.md explicitly
+- At >100k tokens: Recommend session restart to user
 - NEVER exceed 120k tokens without explicit user approval
 
-**How to refresh context at 50k intervals**:
+**How to refresh context at 60k intervals**:
 1. Pause current work
-2. Say: "🔄 Context Refresh (50k tokens reached) - Re-reading AGENTS.md"
+2. Say: "🔄 Context Refresh (60k tokens reached) - Re-reading AGENTS.md"
 3. Use read_file tool to read `AGENTS.md` (root of repository)
 4. Summarize: "✅ Key rules refreshed: [list top 3 critical rules]"
 5. Continue work
@@ -655,4 +662,56 @@ But **avoid** `Long != Long` (object reference comparison) — always use `.equa
 // ❌ Broken for IDs > 127 (outside JVM Long cache)
 if (!entity.getUserId().equals(user.getId())) { ... }  // ← always use .equals()
 ```
+
+## Apple Simulator (Xcode 27 / Device Hub)
+
+### Pitfall: `devicectl` not found
+
+```
+❯ xcrun devicectl list devices
+xcrun: error: unable to find utility "devicectl", not a developer tool or in PATH
+```
+
+This error occurs because the active developer directory on the Mac points to the minimal standalone
+Command Line Tools (`/Library/Developer/CommandLineTools`) instead of the full Xcode installation.
+Tools such as `devicectl` and `simctl` are only included in the full Xcode app bundle.
+
+**Fix (fastest way — via terminal):**
+1. Check the current path (optional): `xcode-select -p`
+2. Point to Xcode (assuming the app lives in Applications): `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`
+
+### Key Rules for Controlling Devices (Xcode 27 / Device Hub)
+
+With Xcode 27, Apple replaced the classic Simulator app with the **Device Hub**, unifying CLI control
+under `xcrun devicectl` and `xcrun simctl`.
+
+1. **No airplane mode exists**: Simulated iOS devices have no airplane mode and no Wi-Fi menu — they
+   use the Mac's network connection. Do NOT try to enable airplane mode via UI, Control Center, or CLI.
+   If offline behavior must be tested, use app-internal mocks or the macOS Network Link Conditioner
+   (warning: it also cuts off the host network).
+2. **Use CLI instead of UI clicks**: Control devices exclusively through Apple's official command-line
+   tools `xcrun devicectl` and `xcrun simctl` — not through Device Hub window controls or UI automation.
+3. **Discover the command reference**: Run `xcrun devicectl help` (or `xcrun devicectl help device`) and
+   `xcrun simctl help` in the terminal to see all available subcommands and parameters.
+
+### Common Commands (Xcode 27)
+
+| Task | Command |
+|------|---------|
+| Find UDID | `xcrun devicectl list devices` (or `--json-output <file>`) |
+| Boot / reboot simulator | `xcrun simctl boot <UDID>` / `xcrun devicectl device reboot --device <UDID>` |
+| Install & launch app | `xcrun devicectl device install app --device <UDID> <path.app>` && `xcrun devicectl device process launch --device <UDID> <BundleID>` |
+| Manipulate status bar (e.g. simulate no network) | `xcrun simctl status_bar <UDID> override --dataNetwork none --wifiBars 0 --cellularMode notSupported` |
+| Change system settings (dark mode, location, biometrics, orientation) | `xcrun devicectl device settings appearance --device <UDID> --mode dark` (see `devicectl help device settings`) |
+
+### Where to Find the Complete Documentation
+
+1. **Locally in the terminal (fastest for agents):**
+   - `xcrun devicectl help` — lists all modern Device Hub commands, including subcommands such as
+     `device settings`, `device orientation`, `device simulate location`
+   - `xcrun simctl help` — simulator-specific features such as `status_bar`, `privacy`, `push`
+2. **Official Apple documentation:** "Interacting with devices using the command line"
+3. **If UI elements must be tapped:** If the agent works via a simulator MCP server that cannot find
+   buttons in Xcode 27, use the open-source CLI wrapper tool `devicehubctl`, built specifically for the
+   Xcode 27 Device Hub (`devicehubctl <UDID> tree` and `tap`).
 
