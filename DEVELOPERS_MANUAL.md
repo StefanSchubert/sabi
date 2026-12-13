@@ -218,20 +218,25 @@ iPhone 17 simulator (`13C65B5E-8394-4CD6-AFC6-43267BC966A7`); on a different
 machine list your simulators with `xcrun simctl list devices available` and
 override `SIM_UDID`.
 
-**Option 1.4 — IntelliJ run configuration (shared, in the project)**
+**Option 1.4 — IntelliJ run configuration (manual, ~30 s)**
 
-A shared run configuration **`iOS: SabiApp local Docker (Simulator)`** is stored
-in the project under `.run/` — it appears in the run dropdown next to the
-Java/Maven configurations; select it and press ▶.
+IntelliJ IDEA stores run configurations in `.idea/workspace.xml` (user
+storage; `.idea/` is git-ignored) and does **not** pick up shared run
+configurations from a project folder — so create the configuration once:
+*Run → Edit Configurations → + → Shell Script*, then fill in:
 
-The configuration is a **Shell Script** run configuration (type
-`ShConfigurationType`) stored in `.run/`: script path `sabi-ios/ios_local_dev.sh`,
-working directory `sabi-ios`, interpreter `/usr/bin/env` + `zsh`. The same
-overrides as Option 1.3 — set `SIM_UDID`, `SABI_BACKEND_URL`, `RESET=1` as
-environment variables in the configuration. If a fresh checkout does not pick
-it up, recreate it as *Run → Edit Configurations → + → Shell Script* with those
-same settings (the XML is modelled 1:1 on the existing
-`server_redeploy mit boundary und flyway` configuration).
+| Field | Value |
+|---|---|
+| Name | `iOS: SabiApp local Docker (Simulator)` |
+| Script path | `$PROJECT_DIR$/sabi-ios/ios_local_dev.sh` |
+| Working directory | `$PROJECT_DIR$/sabi-ios` |
+| Interpreter path | `/usr/bin/env` |
+| Interpreter options | `zsh` |
+| Execute in terminal | checked |
+
+The same overrides as Option 1.3 — `SIM_UDID`, `SABI_BACKEND_URL`, `RESET=1` —
+are set as environment variables in the configuration. (Modelled 1:1 on the
+existing `server_redeploy mit boundary und flyway` configuration.)
 
 #### Configuration management — how the client is pointed at a backend
 
