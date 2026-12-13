@@ -176,6 +176,87 @@ page's saved state onto the target page's component tree, which leads to an
 **Always use `defaultSuccessUrl(url, true)`** — this issues an HTTP 302 redirect so that the
 browser makes a fresh GET request and JSF builds a new view without any state conflict.
 
+### Dev-Environment for engineers working on the sabi-ios native client
+
+The native iOS client (`sabi-ios/`, spec `specs/008-native-ios-client`) is an
+offline-first SwiftUI app (GRDB local store, trigger-based sync). See
+`sabi-ios/README.md` for the test suites and the boundary-version-bump rule.
+This section covers **starting it locally against the Docker stack**.
+
+Prerequisites: macOS 15+ with Xcode 16+ (Xcode 27 verified) and an iOS
+simulator (deployment target iOS 18).
+
+#### Starting the app locally — options
+
+**Option 1.1 — Start the Docker stack (backend)**
+
+Same as for the webclient (see above): `devops/sabi_docker_sdk` →
+`docker-compose up -d`. The backend is then reachable at
+`http://localhost:8080/sabi`; test account `sabi@bluewhale.de/clibanarius`.
+
+**Option 1.2 — Xcode (primary workflow)**
+
+1. Open `sabi-ios/SabiApp.xcodeproj`, select scheme **SabiApp** and a simulator
+   (iPhone 17 verified).
+2. *Edit Scheme → Run → Arguments*, add:
+
+       -sabi.backendBaseURL http://localhost:8080/sabi
+
+3. Run (⌘R). Add `-ResetLocalStore` for a fresh start (wipes the local SQLite
+   store + Keychain session on launch).
+
+**Option 1.3 — CLI script (no Xcode UI)**
+
+       cd sabi-ios
+       ./ios_local_dev.sh                 # normal start (keeps the local store)
+       RESET=1 ./ios_local_dev.sh         # fresh start (wipes local store + Keychain)
+       SIM_UDID=<uuid> ./ios_local_dev.sh # different simulator
+
+The script builds the DEBUG app and launches it on the simulator with
+`-sabi.backendBaseURL http://localhost:8080/sabi`. It defaults to the project's
+iPhone 17 simulator (`13C65B5E-8394-4CD6-AFC6-43267BC966A7`); on a different
+machine list your simulators with `xcrun simctl list devices available` and
+override `SIM_UDID`.
+
+**Option 1.4 — IntelliJ run configuration (shared, in the project)**
+
+A shared run configuration **`iOS: SabiApp local Docker (Simulator)`** is stored
+in the project under `.run/` — it executes `sabi-ios/ios_local_dev.sh`. It
+appears in the run dropdown next to the Java/Maven configurations; select it and
+press ▶. The same overrides as Option 1.3 (`SIM_UDID`, `SABI_BACKEND_URL`,
+`RESET=1`) can be set as environment variables in the configuration. If a fresh
+checkout does not pick it up, recreate it as *Run → Edit Configurations → + →
+Shell Script* with script path `sabi-ios/ios_local_dev.sh` and working directory
+`sabi-ios`.
+
+#### Configuration management — how the client is pointed at a backend
+
+Single source of truth: `sabi-ios/SabiApp/App/AppConfig.swift`. The design is
+deliberately two-layer:
+
+| Layer | Value | Scope |
+|---|---|---|
+| Compile-time default | `https://sabi-project.net/sabi` (TLS-only, FR-050) | always — this is the production backend, hardcoded in code |
+| Runtime override | `UserDefaults` key `sabi.backendBaseURL`, set via launch argument `-sabi.backendBaseURL <url>` (iOS writes `-key value` argv pairs into `UserDefaults.standard` automatically) | **DEBUG builds only** — the read is wrapped in `#if DEBUG` and compiled out of Release |
+
+Consequences:
+
+- **A Release build cannot be repointed.** It always talks to
+  `https://sabi-project.net/sabi`. There is no Info.plist key, build setting or
+  server-driven configuration — the "injection" exists exclusively for DEBUG
+  builds via launch arguments (Options 1.2–1.4 all use the same mechanism).
+- The simulator shares the Mac's network, so `http://localhost:8080/sabi`
+  reaches Docker. On a **physical device**, use the Mac's LAN IP instead
+  (e.g. `http://192.168.x.y:8080/sabi`) — `localhost` on a device is the device
+  itself.
+- **Offline testing:** point at a dead port, e.g.
+  `-sabi.backendBaseURL http://127.0.0.1:9/sabi` (the E2E interruption suites do
+  exactly this).
+- A second DEBUG-only override exists: `-sabi.syncProtocolVersions 0.9`
+  (comma-separated) to exercise protocol version-mismatch behaviour against the
+  live server. The default is `["1.0"]`; without a common version the server
+  answers HTTP 426 and the app must stop syncing.
+
 ### Dev-Environment for a backend engineer to work on sabi-server.
 
 #### Preparations
