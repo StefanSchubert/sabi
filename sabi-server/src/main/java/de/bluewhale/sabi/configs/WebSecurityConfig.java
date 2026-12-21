@@ -68,6 +68,9 @@ public class WebSecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/auth/email/**").permitAll()
                         // OIDC Login (sabi-150) – token validation is done inside the controller
                         .requestMatchers(HttpMethod.POST, Endpoint.OIDC_GOOGLE_AUTH.getPath()).permitAll()
+                        // Passkey login (WebAuthn) – challenge verification is done inside the controller;
+                        // the profile endpoints (status/register/credential) stay JWT-protected.
+                        .requestMatchers(HttpMethod.POST, Endpoint.PASSKEY_AUTH.getPath() + "/login/**").permitAll()
                         // Open statistics
                         .requestMatchers(HttpMethod.GET, Endpoint.HEALTH_STATS.getPath()).permitAll()
                         .requestMatchers(HttpMethod.GET, Endpoint.PARTICIPANT_STATS.getPath()).permitAll()

@@ -83,7 +83,7 @@
                     <p:commandButton ajax="false" value="Login"/>
                     <p:link outcome="pwreset" value="#{msg['login.resetPW.b']}"/>
 
-                    <ui:remove><!-- OIDC Login (sabi-150): linke Spalte, rechte Spalte bleibt leer --></ui:remove>
+                    <ui:remove><!-- OIDC Login (sabi-150): linke Spalte, rechte Spalte: Passkey Login (WebAuthn) --></ui:remove>
                     <p:outputPanel>
                         <h:outputLink value="/oauth2/authorization/google"
                                       styleClass="ui-button ui-widget ui-state-default ui-corner-all"
@@ -92,12 +92,27 @@
                             #{msg['login.oidc.google.button']}
                         </h:outputLink>
                     </p:outputPanel>
-                    <p:outputPanel></p:outputPanel>
+                    <!-- Passkey Login (WebAuthn): raw HTML button — a plain p:commandButton would submit
+                         the Spring-wired login form. type="button" keeps it a pure JS trigger;
+                         the flow itself runs in JavaScript (see script block below). -->
+                    <p:outputPanel>
+                        <button type="button" id="passkeyLoginButton"
+                                onclick="sabiPasskeyLogin()"
+                                style="display:inline-block; padding:0.5rem 1.5rem; border-radius:4px;
+                                       border:none; background:#075985; color:#ffffff;
+                                       font-size:1rem; cursor:pointer;">
+                            #{msg['login.passkey.button']}
+                        </button>
+                    </p:outputPanel>
 
                     <p:outputLabel value="#{msg['login.register.l']}" for="reglink" style="text-align: right; display: block;"/>
                     <p:link id="reglink" outcome="register" value="#{msg['welcome.but.register']}"/>
 
                 </p:panelGrid>
+
+                <!-- Passkey login feedback (set by the sabiPasskeyLogin() script below) -->
+                <span id="passkeyLoginStatus"
+                      style="display:none; color:#b91c1c; font-size:0.875rem;"></span>
 
                 <p:outputLabel value="#{msg['login.forgottenPW.l']}" style="font-style: oblique; color: red"
                                rendered="${!empty param['error']}"/>
@@ -105,6 +120,161 @@
             </p:panel>
 
     </h:form>
+
+    <!-- Passkey login (WebAuthn): i18n carrier — JS reads these via textContent, so the
+         translated values never have to be escaped inside a JavaScript string literal. -->
+    <span id="sabiPasskeyI18n" style="display:none;">
+        <span data-i18n="busy">#{msg['passkey.busy.t']}</span>
+        <span data-i18n="missingUser">#{msg['passkey.error.missing_user']}</span>
+        <span data-i18n="noSupport">#{msg['passkey.error.no_support']}</span>
+        <span data-i18n="cancelled">#{msg['passkey.error.cancelled']}</span>
+        <span data-i18n="generic">#{msg['passkey.error.generic']}</span>
+    </span>
+
+    <script>
+        //<![CDATA[
+        (function () {
+            'use strict';
+
+            function i18n(name) {
+                var holder = document.querySelector('#sabiPasskeyI18n [data-i18n="' + name + '"]');
+                return holder ? holder.textContent : '';
+            }
+
+            /** ArrayBuffer/Uint8Array -> base64url (WebAuthn wire format). */
+            function toBase64Url(buffer) {
+                var bytes = (buffer instanceof Uint8Array) ? buffer : new Uint8Array(buffer);
+                var binary = '';
+                for (var i = 0; i < bytes.length; i++) {
+                    binary += String.fromCharCode(bytes[i]);
+                }
+                return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            }
+
+            /** base64url (WebAuthn wire format) -> Uint8Array. The WebAuthn API requires
+             *  challenge and the allow-listed credential ids as BufferSource — the backend
+             *  delivers them as base64url strings in the options JSON. */
+            function base64UrlToBytes(base64url) {
+                var base64 = String(base64url).replace(/-/g, '+').replace(/_/g, '/');
+                while (base64.length % 4 !== 0) {
+                    base64 += '=';
+                }
+                var binary = atob(base64);
+                var bytes = new Uint8Array(binary.length);
+                for (var i = 0; i < binary.length; i++) {
+                    bytes[i] = binary.charCodeAt(i);
+                }
+                return bytes;
+            }
+
+            function utf8ToString(u8) {
+                return new TextDecoder('utf-8').decode(u8);
+            }
+
+            /**
+             * Passkey login flow (additional auth method next to password and Google OIDC):
+             * 1) POST /webclient/passkey/login/options   -> WebAuthn assertion options
+             * 2) navigator.credentials.get()             -> platform authenticator prompt
+             * 3) POST /webclient/passkey/login/verify    -> backend verifies, webclient
+             *    completes the session (Sabi JWT + security context) -> redirect to user portal.
+             */
+            window.sabiPasskeyLogin = function () {
+                var statusEl = document.getElementById('passkeyLoginStatus');
+                var button = document.getElementById('passkeyLoginButton');
+
+                function show(text) {
+                    statusEl.textContent = text;
+                    statusEl.style.display = 'block';
+                }
+
+                function hide() {
+                    statusEl.textContent = '';
+                    statusEl.style.display = 'none';
+                }
+
+                if (!window.PublicKeyCredential || !navigator.credentials) {
+                    show(i18n('noSupport'));
+                    return;
+                }
+
+                var usernameEl = document.getElementById('username');
+                var username = usernameEl ? usernameEl.value.trim() : '';
+                if (!username) {
+                    show(i18n('missingUser'));
+                    usernameEl.focus();
+                    return;
+                }
+
+                button.disabled = true;
+                hide();
+
+                fetch('/webclient/passkey/login/options', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({email: username, origin: window.location.origin})
+                })
+                    .then(function (response) {
+                        return response.json().then(function (data) {
+                            if (!response.ok) {
+                                throw new Error(data.error || i18n('generic'));
+                            }
+                            // challenge and the allow-listed credential ids arrive as base64url
+                            // strings — the WebAuthn API requires BufferSource, decode first.
+                            var assertionOptions = JSON.parse(data.optionsJson);
+                            assertionOptions.challenge = base64UrlToBytes(assertionOptions.challenge);
+                            // webauthn4j serializes the allow-list as "allowCredentials"
+                            if (assertionOptions.allowCredentials) {
+                                assertionOptions.allowCredentials.forEach(function (descriptor) {
+                                    descriptor.id = base64UrlToBytes(descriptor.id);
+                                });
+                            }
+                            return navigator.credentials.get({publicKey: assertionOptions});
+                        });
+                    })
+                    .then(function (credential) {
+                        if (!credential) {
+                            // get() resolved to null: user cancelled the platform prompt or no
+                            // passkey is registered for this account — show the localized message.
+                            throw new Error(i18n('cancelled'));
+                        }
+                        return fetch('/webclient/passkey/login/verify', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({
+                                email: username,
+                                credentialId: toBase64Url(credential.rawId),
+                                clientDataJson: utf8ToString(credential.response.clientDataJSON),
+                                authenticatorData: toBase64Url(credential.response.authenticatorData),
+                                signature: toBase64Url(credential.response.signature)
+                            })
+                        });
+                    })
+                    .then(function (response) {
+                        return response.json().then(function (data) {
+                            if (!response.ok || !data.success) {
+                                throw new Error(data.error || i18n('generic'));
+                            }
+                            window.location.href = '/secured/userportal.xhtml';
+                        });
+                    })
+                    .catch(function (error) {
+                        var text = i18n('generic');
+                        if (error && (error.name === 'NotAllowedError' || error.name === 'AbortError')) {
+                            text = i18n('cancelled');
+                        } else if (error && error.message) {
+                            text = error.message;
+                        }
+                        show(text);
+                    })
+                    .finally(function () {
+                        button.disabled = false;
+                    });
+            };
+        })();
+        //]]>
+    </script>
 
     <footer id="footer" style="position:fixed; bottom:0; width:100%; padding:0.5rem 0; text-align:center; font-size:0.8rem;">
         <ui:include src="/template/footer.xhtml"/>

@@ -18,7 +18,8 @@ public enum AuthExceptionCodes implements ExceptionCode {
     USER_REGISTRATION_FAILED(4),
     SERVICE_UNAVAILABLE(5),
     PW_RESET_FAILED(6),
-    PASSWORD_TOO_WEAK(7);
+    PASSWORD_TOO_WEAK(7),
+    PASSKEY_FAILED(8);
     private int errorCode;
 
     AuthExceptionCodes(int pErrorCode) {

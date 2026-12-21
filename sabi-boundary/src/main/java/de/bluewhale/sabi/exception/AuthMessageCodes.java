@@ -27,7 +27,11 @@ public enum AuthMessageCodes implements MessageCode {
     INCONSISTENT_PW_RESET_DATA(AuthExceptionCodes.PW_RESET_FAILED),
     PASSWORD_TO_WEAK(AuthExceptionCodes.PASSWORD_TOO_WEAK),
     UNKNOWN_OR_STALE_PW_RESET_TOKEN(AuthExceptionCodes.PW_RESET_FAILED),
-    INCOMPLETE_REGISTRATION_PROCESS(AuthExceptionCodes.AUTHENTICATION_FAILED);
+    INCOMPLETE_REGISTRATION_PROCESS(AuthExceptionCodes.AUTHENTICATION_FAILED),
+    PASSKEY_NOT_REGISTERED(AuthExceptionCodes.PASSKEY_FAILED),
+    PASSKEY_ALREADY_EXISTS(AuthExceptionCodes.PASSKEY_FAILED),
+    PASSKEY_VERIFICATION_FAILED(AuthExceptionCodes.PASSKEY_FAILED),
+    PASSKEY_CHALLENGE_EXPIRED(AuthExceptionCodes.PASSKEY_FAILED);
 
 // ------------------------------ FIELDS ------------------------------
 

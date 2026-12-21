@@ -29,6 +29,7 @@ public enum Endpoint {
     USER_PROFILE_EXPORT("/api/userprofile/export"),
     PLAGUE_CENTER_SERVICE("/api/plagues"),
     OIDC_GOOGLE_AUTH("/api/auth/oidc/google"),
+    PASSKEY_AUTH("/api/auth/passkey"),
     // 002-fish-stock-catalogue
     FISH_STOCK("/api/fish"),
     FISH_CATALOGUE("/api/fish/catalogue"),

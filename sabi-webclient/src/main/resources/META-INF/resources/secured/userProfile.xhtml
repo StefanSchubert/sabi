@@ -202,6 +202,34 @@
                     <p:divider align="center"/>
                     <p:spacer width="10px"/>
 
+                    <!-- Passkey (WebAuthn) login — additional auth method next to password and Google OIDC.
+                         Registration/removal happen via the browser's platform authenticator prompt;
+                         no input form is required, so this stays a profile section (no standalone page). -->
+                    <p:panel header="#{msg['passkey.panel.h']}">
+
+                        <p:outputLabel value="#{msg['passkey.panel.description.t']}"/>
+
+                        <div style="margin-top:0.75rem; display:flex; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                            <span id="passkeyStatusText" style="font-size:0.9rem;">#{msg['passkey.busy.t']}</span>
+                            <button type="button" id="passkeyAddButton" onclick="sabiPasskeyRegister()"
+                                    style="display:none; padding:0.5rem 1.25rem; border-radius:4px; border:none;
+                                           background:#065f46; color:#ffffff; font-size:0.9rem; cursor:pointer;">
+                                #{msg['passkey.add.button']}
+                            </button>
+                            <button type="button" id="passkeyRemoveButton" onclick="sabiPasskeyRemove()"
+                                    style="display:none; padding:0.5rem 1.25rem; border-radius:4px; border:none;
+                                           background:#b91c1c; color:#ffffff; font-size:0.9rem; cursor:pointer;">
+                                #{msg['passkey.remove.button']}
+                            </button>
+                        </div>
+
+                        <span id="passkeyError" style="display:none; color:#b91c1c; font-size:0.875rem;"></span>
+
+                    </p:panel>
+
+                    <p:divider align="center"/>
+                    <p:spacer width="10px"/>
+
                     <!-- 001-ai-data-export: AI Export Panel (US2 / T027) -->
                     <p:panel header="#{msg['userprofile.aiexport.header.h']}">
 
@@ -355,6 +383,207 @@
                 </p:outputPanel>
 
             </p:panel>
+
+            <!-- Passkey (WebAuthn): i18n carrier — JS reads these via textContent, so the
+                 translated values never have to be escaped inside a JavaScript string literal. -->
+            <span id="sabiPasskeyI18n" style="display:none;">
+                <span data-i18n="busy">#{msg['passkey.busy.t']}</span>
+                <span data-i18n="statusNone">#{msg['passkey.status.none.t']}</span>
+                <span data-i18n="statusRegistered">#{msg['passkey.status.registered.t']}</span>
+                <span data-i18n="removeConfirm">#{msg['passkey.remove.confirm.t']}</span>
+                <span data-i18n="noSupport">#{msg['passkey.error.no_support']}</span>
+                <span data-i18n="cancelled">#{msg['passkey.error.cancelled']}</span>
+                <span data-i18n="generic">#{msg['passkey.error.generic']}</span>
+            </span>
+
+            <script>
+                //<![CDATA[
+                (function () {
+                    'use strict';
+
+                    function i18n(name) {
+                        var holder = document.querySelector('#sabiPasskeyI18n [data-i18n="' + name + '"]');
+                        return holder ? holder.textContent : '';
+                    }
+
+                    /** ArrayBuffer/Uint8Array -> base64url (WebAuthn wire format). */
+                    function toBase64Url(buffer) {
+                        var bytes = (buffer instanceof Uint8Array) ? buffer : new Uint8Array(buffer);
+                        var binary = '';
+                        for (var i = 0; i < bytes.length; i++) {
+                            binary += String.fromCharCode(bytes[i]);
+                        }
+                        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                    }
+
+                    /** base64url (WebAuthn wire format) -> Uint8Array. The WebAuthn API requires
+                     *  challenge / user.id as BufferSource — the backend delivers them as base64url
+                     *  strings in the options JSON, so they must be decoded before create()/get(). */
+                    function base64UrlToBytes(base64url) {
+                        var base64 = String(base64url).replace(/-/g, '+').replace(/_/g, '/');
+                        while (base64.length % 4 !== 0) {
+                            base64 += '=';
+                        }
+                        var binary = atob(base64);
+                        var bytes = new Uint8Array(binary.length);
+                        for (var i = 0; i < binary.length; i++) {
+                            bytes[i] = binary.charCodeAt(i);
+                        }
+                        return bytes;
+                    }
+
+                    function utf8ToString(u8) {
+                        return new TextDecoder('utf-8').decode(u8);
+                    }
+
+                    function statusText() {
+                        return document.getElementById('passkeyStatusText');
+                    }
+
+                    function errorBox() {
+                        return document.getElementById('passkeyError');
+                    }
+
+                    function showBusy() {
+                        errorBox().style.display = 'none';
+                        statusText().textContent = i18n('busy');
+                    }
+
+                    function showError(text) {
+                        var box = errorBox();
+                        box.textContent = text;
+                        box.style.display = 'block';
+                    }
+
+                    /** Renders the passkey state and toggles add/remove buttons. */
+                    function renderStatus(hasPasskey) {
+                        var statusEl = statusText();
+                        var addBtn = document.getElementById('passkeyAddButton');
+                        var removeBtn = document.getElementById('passkeyRemoveButton');
+                        if (hasPasskey) {
+                            statusEl.textContent = i18n('statusRegistered');
+                            addBtn.style.display = 'none';
+                            removeBtn.style.display = 'inline-block';
+                        } else {
+                            statusEl.textContent = i18n('statusNone');
+                            addBtn.style.display = 'inline-block';
+                            removeBtn.style.display = 'none';
+                        }
+                    }
+
+                    function loadStatus() {
+                        showBusy();
+                        fetch('/webclient/passkey/status', {credentials: 'same-origin'})
+                            .then(function (response) {
+                                return response.json().then(function (data) {
+                                    if (!response.ok) {
+                                        throw new Error(data.error || i18n('generic'));
+                                    }
+                                    renderStatus(!!data.hasPasskey);
+                                });
+                            })
+                            .catch(function (error) {
+                                statusText().textContent = i18n('statusNone');
+                                document.getElementById('passkeyAddButton').style.display = 'inline-block';
+                                if (error && error.message) {
+                                    showError(error.message);
+                                }
+                            });
+                    }
+
+                    /**
+                     * Passkey registration: creation options from the backend, attestation via
+                     * the platform authenticator (navigator.credentials.create), verify stores
+                     * the credential. One passkey per user — the backend rejects duplicates.
+                     */
+                    window.sabiPasskeyRegister = function () {
+                        if (!window.PublicKeyCredential || !navigator.credentials) {
+                            showError(i18n('noSupport'));
+                            return;
+                        }
+                        showBusy();
+
+                        fetch('/webclient/passkey/register/options', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({origin: window.location.origin})
+                        })
+                            .then(function (response) {
+                                return response.json().then(function (data) {
+                                    if (!response.ok) {
+                                        throw new Error(data.error || i18n('generic'));
+                                    }
+                                    // challenge and user.id arrive as base64url strings — the WebAuthn
+                                    // API requires BufferSource, decode both before the ceremony.
+                                    var creationOptions = JSON.parse(data.optionsJson);
+                                    creationOptions.challenge = base64UrlToBytes(creationOptions.challenge);
+                                    creationOptions.user.id = base64UrlToBytes(creationOptions.user.id);
+                                    return navigator.credentials.create({publicKey: creationOptions});
+                                });
+                            })
+                            .then(function (credential) {
+                                return fetch('/webclient/passkey/register/verify', {
+                                    method: 'POST',
+                                    credentials: 'same-origin',
+                                    headers: {'Content-Type': 'application/json'},
+                                    body: JSON.stringify({
+                                        credentialId: toBase64Url(credential.rawId),
+                                        attestationObject: toBase64Url(credential.response.attestationObject),
+                                        clientDataJson: utf8ToString(credential.response.clientDataJSON)
+                                    })
+                                });
+                            })
+                            .then(function (response) {
+                                return response.json().then(function (data) {
+                                    if (!response.ok || !data.success) {
+                                        throw new Error(data.error || i18n('generic'));
+                                    }
+                                    loadStatus();
+                                });
+                            })
+                            .catch(function (error) {
+                                var text = i18n('generic');
+                                if (error && error.name === 'NotAllowedError' || error && error.name === 'AbortError') {
+                                    text = i18n('cancelled');
+                                } else if (error && error.message) {
+                                    text = error.message;
+                                }
+                                showError(text);
+                            });
+                    };
+
+                    /** Removes the registered passkey — "keinen Passkey zu hinterlegen" must always be possible. */
+                    window.sabiPasskeyRemove = function () {
+                        if (!window.confirm(i18n('removeConfirm'))) {
+                            return;
+                        }
+                        showBusy();
+                        fetch('/webclient/passkey/credential', {
+                            method: 'DELETE',
+                            credentials: 'same-origin'
+                        })
+                            .then(function (response) {
+                                return response.json().then(function (data) {
+                                    if (!response.ok || !data.success) {
+                                        throw new Error(data.error || i18n('generic'));
+                                    }
+                                    loadStatus();
+                                });
+                            })
+                            .catch(function (error) {
+                                showError(error && error.message ? error.message : i18n('generic'));
+                            });
+                    };
+
+                    if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', loadStatus);
+                    } else {
+                        loadStatus();
+                    }
+                })();
+                //]]>
+            </script>
 
         </ui:define>
 

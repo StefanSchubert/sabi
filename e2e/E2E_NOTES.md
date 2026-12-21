@@ -81,6 +81,76 @@ keep "skip if already selected" guards in helpers (see `selectTank` in
 - **No `force: true`, no `page.evaluate(() => el.click())`** (AGENTS.md): real clicks only;
   if an element can't be clicked, that is a bug to fix, not a workaround.
 
+## WebAuthn (passkey) E2E via CDP virtual authenticator
+
+Playwright 1.59 has NO high-level `context.credentials` API (added in 1.61). WebAuthn
+is driven via raw CDP: `const cdp = await context.newCDPSession(page)` then
+`WebAuthn.addVirtualAuthenticator({ options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
+transport: 'internal', hasResidentKey: true, isUserVerified: true } })` (returns
+`{ authenticatorId }`). `transport: 'internal'` = passkey/platform authenticator —
+required because the backend sends `authenticatorSelection.authenticatorAttachment: PLATFORM`.
+
+CDP parameter names that differ from intuition (verified against
+`e2e/node_modules/playwright-core/types/protocol.d.ts`):
+- `WebAuthn.setResponseOverrideBits({ authenticatorId, isBogusSignature: true })`
+  → zeros the signature; backend must reject. Call again WITHOUT flags to reset.
+- `WebAuthn.removeVirtualAuthenticator({ authenticatorId })` (NOT `{ id }`).
+- `WebAuthn.addVirtualAuthenticator({ options: {...} })` (options wrapped, NOT flat).
+
+Strategy (see `passkeyFlow.spec.ts`): register the passkey via the real UI flow in ONE
+browser context (the virtual authenticator creates + signs the credential, backend stores
+the public key), then logout and passkey-login in the SAME context (credential stays in the
+browser; no key extraction / DB access needed). `WebAuthn.enable` is a safe first call.
+
+Backend gotcha (cost 1 failed E2E run): the WebAuthn `rp.id` in creation options MUST be
+the origin host (e.g. `localhost`) — webauthn4j's `PublicKeyCredentialRpEntity(id, name)`
+constructor order is (id, name). A bogus rp.id makes `navigator.credentials.create()`
+hang indefinitely in headless Chromium (status stuck on "busy", no error surfaced).
+
+**WebAuthn wire format vs. API types (cost ~1 h of probing, 2026-12-21):** the backend
+options JSON (`/webclient/passkey/*/options` → `optionsJson`) carries `challenge`,
+`user.id` (register) and `allow[].id` (login) as **base64url strings**. The WebAuthn API
+requires `BufferSource` (Uint8Array) there — passing the parsed JSON directly makes
+`navigator.credentials.create()/get()` REJECT with
+`TypeError: ... 'challenge' property from 'PublicKeyCredentialCreationOptions': The provided
+value is not of type '(ArrayBuffer or ArrayBuffer)'.` The webclient JS therefore MUST
+decode with a `base64UrlToBytes()` helper before the ceremony (fixed in login.xhtml +
+userProfile.xhtml, Dec 2026). Probe lesson: hand-crafted CDP probe options must use real
+`Uint8Array`s (e.g. `new TextEncoder().encode(...)`) or they fail the same way.
+
+**Probe hygiene:** a `.then(okHandler, rejectHandler)` where the reject handler ignores
+its argument hides the real rejection reason (observed: "RESOLVED_NULL" that was actually
+a rejected promise). Always log `e.name` + `e.message` in probe reject handlers.
+
+**Test user email is EXACTLY `sabi@bluewhale.de`** (4 letters before the @). A typo
+(`sabai@...`) makes login fail with a plain 401 and NO error on the page — the form just
+re-renders; `waitForURL(/userportal/)` times out.
+
+Known transient anomaly (2026-12-21, unexplained, self-healed): for ~30 min the backend
+rejected the CORRECT password with 401 (`BadCredentialsException` in `JWTLoginFilter`),
+then accepted it again (3/3 × 202). DB row was stable the whole time (bcrypt-verified).
+If E2E login suddenly 401s, wait a few minutes and retry before chasing the code.
+
+**Login options JSON key is `allowCredentials` (not `allow`):** webauthn4j serializes
+`PublicKeyCredentialRequestOptions` with the field name `allowCredentials`; login.xhtml
+must decode the descriptor ids from `optionsJson.allowCredentials` (a first fix used
+`.allow` and silently skipped the decoding → `get()` rejected with "Failed to read the
+'id' property from 'PublicKeyCredentialDescriptor'").
+
+**Headless Chromium WebAuthn without an authenticator HANGS:** with NO virtual
+authenticator registered, `navigator.credentials.get()`/`create()` never settles
+(probe-verified: still pending after 9s, `timeout` option not enforced). To simulate
+"a different device" in tests, register a virtual authenticator that holds NO matching
+credential — then `get()` rejects in ~70 ms with `NotAllowedError`, which the UI maps
+to the localized "cancelled" text.
+
+**Playwright + `window.confirm()` pitfall (cost 1 full E2E run):** `locator.click()`
+BLOCKS until a dialog triggered by the click is handled. Waiting for the dialog event
+AFTER `await button.click()` therefore deadlocks (test timeout at the click, no dialog
+event fires). The listener must be attached BEFORE the click:
+`page.once('dialog', d => void d.accept())`, then assert on the captured `d.message()`.
+Note: `page.waitForDialog` does not exist in Playwright — the event is `'dialog'`.
+
 ## Diagnostic specs (do NOT commit)
 
 The `e2e/tests/` folder may contain temporary diagnostic specs (`diag*.spec.ts`,

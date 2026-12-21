@@ -75,6 +75,10 @@ public class WebSecurityConfig {
                         // OIDC login flow (sabi-150): Spring Security OAuth2 redirect URIs
                         .requestMatchers(path.matcher("/oauth2/**")).permitAll()
                         .requestMatchers(path.matcher("/login/oauth2/**")).permitAll()
+                        // Passkey login (WebAuthn): the browser calls these BEFORE any session
+                        // exists — verify completes the session server-side. The other passkey
+                        // proxy endpoints (status/register/credential) fall into anyRequest().authenticated().
+                        .requestMatchers(path.matcher("/webclient/passkey/login/**")).permitAll()
                         // Allow Monitoring Endpoint
                         .requestMatchers(path.matcher(HttpMethod.GET, "/actuator/**")).permitAll()
                         // all others require authentication
