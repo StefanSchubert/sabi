@@ -165,6 +165,43 @@ Observed cases so far:
 
 ---
 
+## File Editing: Verified Fallbacks via the Air IDE MCP Router (VERIFIED 2026-12-21)
+
+**When**: in an OpenCode session running inside IntelliJ Air, the `edit` tool keeps failing
+(no match, or "success" but nothing written).
+
+**What's there**: Air exposes IntelliJ's built-in MCP tools through
+`tools.jetbrains_air_ide.execute_tool` — a universal router with command-line syntax
+(`toolName --param value`). No extra MCP server configuration needed. Two write tools are
+useful as fallbacks (both verified in this repo on 2026-12-21, UTF-8 round-trip including
+`ä ö ü ß` confirmed):
+
+| Fallback | Invocation (inside Code Mode `execute`) | Use for |
+|----------|------------------------------------------|---------|
+| 1. `apply_patch` | `execute_tool({ command: "apply_patch --input '<unified diff>'" })` | Targeted multi-line edits. `a/ b/…` headers and UTF-8 context lines work |
+| 2. `create_new_file` | `execute_tool({ command: 'create_new_file --pathInProject <relPath> --text "…"' })` | Full rewrite of small files, no matching involved at all |
+
+**Fallback order after an `edit` failure:**
+1. Retry `edit` with exact bytes from a fresh `read_file`.
+2. `apply_patch` via the router — on mismatch it **fails loudly** (explicit error), never a
+   silent no-op; writes go through the IDE VFS, so both known `edit` failure modes
+   (no match, silent success-no-write) cannot occur.
+3. `create_new_file` (full rewrite) — small files only; you must produce the exact
+   `\uXXXX` escapes yourself, so it carries the same encoding risk as any rewrite.
+4. Python byte script + byte-check (see "i18n Message Bundle Handling") — stays the first
+   choice for `.properties` files with `\uXXXX` escapes.
+
+**Caveats:**
+- `apply_patch` / `create_new_file` are write operations on a separate IDE channel that
+  **bypass OpenCode's `permissions` rules** (confined to the project directory). Use them
+  as a fallback, not as the regular write path.
+- IDE-side diagnostics (e.g. `get_file_problems`, verified to return real inspection results)
+  reflect the IDE's *local* environment, not the Docker build: variables set only in
+  `docker-compose.yml` (e.g. `DEPENDENCY_CHECK_DATA_DIRECTORY`) show up as unresolved.
+  Do not chase such "errors" in the repository.
+
+---
+
 ## Development Environment Setup
 
 > **Before starting any backend work, read [`DEVELOPERS_MANUAL.md`](./DEVELOPERS_MANUAL.md) in the
