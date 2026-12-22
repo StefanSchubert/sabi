@@ -60,6 +60,7 @@
              Lokal: in ~/.zshrc exportieren  |  CI: GitHub Actions secret → env var NVD_API_KEY -->
         <nvd.api.key>${env.NVD_API_KEY}</nvd.api.key>
         <passay.version>2.0.0</passay.version>
+        <jfreechart.version>1.5.6</jfreechart.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <sabi.boundary.version>1.2.20</sabi.boundary.version>
@@ -85,6 +86,14 @@
             <groupId>com.webauthn4j</groupId>
             <artifactId>webauthn4j-core</artifactId>
             <version>0.32.0.RELEASE</version>
+        </dependency>
+
+        <!-- Inline trend charts (PNG) for the measurement reminder email (sabi-69, block C).
+             Emails cannot execute JavaScript, so the chart is rendered server-side. -->
+        <dependency>
+            <groupId>org.jfree</groupId>
+            <artifactId>jfreechart</artifactId>
+            <version>${jfreechart.version}</version>
         </dependency>
 
         <!-- used Spring Framework -->

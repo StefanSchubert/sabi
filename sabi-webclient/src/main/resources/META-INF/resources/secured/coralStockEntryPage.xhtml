@@ -48,9 +48,18 @@
                               rendered="#{coralStockEntryView.edit}"
                               style="margin-top:2rem; padding-top:1.25rem; border-top:1px solid var(--sabi-border);">
 
-                    <h3 style="color:var(--sabi-accent); margin-top:0; margin-bottom:0.75rem;">
-                        #{msg['coralstock.growth.title']}
-                    </h3>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0; margin-bottom:0.75rem;">
+                        <h3 style="color:var(--sabi-accent); margin-top:0; margin-bottom:0;">
+                            #{msg['coralstock.growth.title']}
+                        </h3>
+                        <!-- Table/Chart display toggle (FR-041) -->
+                        <p:commandButton value="#{coralStockEntryView.chartMode ? msg['coralstock.growth.toggle.table'] : msg['coralstock.growth.toggle.chart']}"
+                                         icon="#{coralStockEntryView.chartMode ? 'pi pi-table' : 'pi pi-chart-line'}"
+                                         styleClass="ui-button-secondary"
+                                         actionListener="#{coralStockEntryView.toggleChartView}"
+                                         process="@this"
+                                         update=":coralEntryForm:growthHistoryPanel"/>
+                    </div>
 
                     <!-- Add new measurement row -->
                     <div style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:flex-end; margin-bottom:0.75rem;">
@@ -101,6 +110,7 @@
                     <!-- History table -->
                     <p:dataTable value="#{coralStockEntryView.growthHistory}"
                                  var="gh"
+                                 rendered="#{not coralStockEntryView.chartMode}"
                                  emptyMessage="#{msg['coralstock.growth.no.entries']}"
                                  styleClass="sabi-size-history-table"
                                  style="width:100%;">
@@ -124,6 +134,11 @@
                                              update=":coralEntryForm:growthHistoryPanel :coralEntryForm:coralEntryMessages"/>
                         </p:column>
                     </p:dataTable>
+
+                    <!-- Chart mode (FR-041) -->
+                    <p:chart value="#{coralStockEntryView.chartJson}"
+                             rendered="#{coralStockEntryView.chartMode and not empty coralStockEntryView.growthHistory}"
+                             style="width:100%; height:350px;"/>
 
                 </h:panelGroup>
 

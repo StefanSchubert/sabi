@@ -16,7 +16,7 @@ As you desire, the server API will be open, so that everyone might develop their
 However, to start with this project involves a
 
 * JSF2.3 based WebClient
-* Primefaces 15.x
+* Primefaces 16.x
 * Spring-Boot-4
 
 Why JSF and not some current modern framework like angular or VUE? In fact, it took me quite a while to came to a decision here.

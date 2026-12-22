@@ -1,5 +1,26 @@
 # History of changes (since 5/2022)
 
+## Release 1.4.2
+
+### Feature
+
+* Passkey (WebAuthn) as an additional login method alongside email/password: the e-mail field on the login page is optional — when left empty, the account is resolved from the presented passkey; passkeys are managed (register/delete) on the user profile page
+* Coral stock: growth history moved into the coral stock entry form with a table/chart display toggle (the standalone growth history page is removed)
+* Measurement view: latest-trend chart for the selected tank and measurement unit (up to 14 most recent values), updated on unit/tank change and after saving a new measurement
+* Email measurement reminders: inline trend chart (PNG, rendered server-side) for every reminder parameter that has a measurement history
+
+### Fixes
+
+* Measurement view: the latest-trend chart panel now appears also when no unit/tank selection exists on page load (always-rendered wrapper panel) — before, AJAX updates were silent no-ops and the chart never appeared
+* Reminder scheduler: guard skips users whose next send date advanced past the run date between selection and processing (stale in-memory entity protection), on top of the per-cycle idempotency check — no duplicate reminder mails for already-sent cycles
+
+### Technical Maintenance
+
+* Flyway migration V1_10_0_1 (webauthn_credential table)
+* Chart.js builder extracted from ReportView into shared AbstractControllerTools, now used by both the report and the measurement view
+* JFreeChart dependency for server-side email chart rendering
+* General patch management (dependency updates across all modules)
+
 ## Release 1.4.1
 
 ### Feature

@@ -93,7 +93,7 @@ public class ReminderScheduler {
             // (Spring Data JPA 4 read methods are not @Transactional), so the returned
             // entities are detached with uninitialized lazy collections. The per-user
             // transaction re-fetches the user (see processUserInTransaction).
-            processUser(user.getId());
+            processUser(user.getId(), runDate);
         }
 
         log.info("Reminder scheduler run finished");
@@ -103,21 +103,30 @@ public class ReminderScheduler {
      * Processes one due user in its own transaction (R8). Any exception is contained:
      * it rolls back only this user's state and the batch continues with the next user.
      */
-    private void processUser(Long userId) {
+    void processUser(Long userId, LocalDate runDate) {
         try {
-            transactionTemplate.executeWithoutResult(status -> processUserInTransaction(userId));
+            transactionTemplate.executeWithoutResult(status -> processUserInTransaction(userId, runDate));
         } catch (Exception e) {
             log.error("Failed to process reminder cycle for user_id={}: {}", userId, e.getMessage());
         }
     }
 
-    private void processUserInTransaction(Long userId) {
+    private void processUserInTransaction(Long userId, LocalDate runDate) {
         // Re-fetch inside this transaction: the entity is managed here, lazy collections
         // load on access, and the next-send-date change below is flushed by dirty checking.
         UserEntity user = userRepository.findById(userId).orElseThrow();
         LocalDate cycleDate = user.getEmailReminderNextSendDate();
         if (cycleDate == null) {
             // disabled in the meantime or data anomaly → nothing to do
+            return;
+        }
+        if (cycleDate.isAfter(runDate)) {
+            // TOCTOU guard: between the due-user selection in run() and this re-fetch,
+            // next_send_date advanced past the run date (e.g. a profile save scheduled the
+            // next cycle to today+interval). That future date is itself the next legitimate
+            // cycle, so it must NOT be processed now – it will be picked up when actually due.
+            log.info("Skipping reminder for user_id={}: cycle={} advanced past run date {} (no longer due)",
+                    userId, cycleDate, runDate);
             return;
         }
         int intervalDays = user.getEmailReminderIntervalDays() != null

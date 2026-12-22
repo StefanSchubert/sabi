@@ -90,6 +90,15 @@ public interface MeasurementRepository extends JpaRepository<MeasurementEntity, 
     Optional<MeasurementEntity> findTopByUserAndUnitIdOrderByMeasuredOnDesc(@NotNull UserEntity userEntity, @NotNull Integer unitID);
 
     /**
+     * Retrieves all measurements of a specific unit for the given user, newest first.
+     * Used to build the inline trend chart of the measurement reminder email.
+     * @param userEntity search will be limited to this owner
+     * @param unitID identifies the measurement unit
+     * @return empty list, if no measurement have been found.
+     */
+    @NotNull List<MeasurementEntity> findByUserAndUnitIdOrderByMeasuredOnDesc(@NotNull UserEntity userEntity, @NotNull Integer unitID);
+
+    /**
      * Retrieves the latest measurement of provided unit for given tank.
      * @param aquariumId identifies your aquarium.
      * @param unitID identifies the requested unit.

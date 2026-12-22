@@ -8,7 +8,6 @@ package de.bluewhale.sabi.webclient.controller;
 import de.bluewhale.sabi.exception.BusinessException;
 import de.bluewhale.sabi.model.AquariumTo;
 import de.bluewhale.sabi.model.MeasurementTo;
-import de.bluewhale.sabi.model.ParameterTo;
 import de.bluewhale.sabi.model.UnitTo;
 import de.bluewhale.sabi.webclient.CDIBeans.UserSession;
 import de.bluewhale.sabi.webclient.apigateway.MeasurementService;
@@ -17,27 +16,12 @@ import de.bluewhale.sabi.webclient.utils.MessageUtil;
 import jakarta.annotation.PostConstruct;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
-import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.logging.log4j.util.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.context.annotation.RequestScope;
-import software.xdev.chartjs.model.charts.LineChart;
-import software.xdev.chartjs.model.color.Color;
-import software.xdev.chartjs.model.data.LineData;
-import software.xdev.chartjs.model.dataset.LineDataset;
-import software.xdev.chartjs.model.options.Legend;
-import software.xdev.chartjs.model.options.LineOptions;
-import software.xdev.chartjs.model.options.Plugins;
-import software.xdev.chartjs.model.options.Title;
-import software.xdev.chartjs.model.options.animation.Animation;
-import software.xdev.chartjs.model.options.animation.AnimationType;
-import software.xdev.chartjs.model.options.animation.Animations;
-import software.xdev.chartjs.model.options.elements.Fill;
-import software.xdev.chartjs.model.options.elements.Line;
-import software.xdev.chartjs.model.options.elements.LineElements;
 
 
 import java.io.Serializable;
@@ -63,8 +47,6 @@ import static de.bluewhale.sabi.webclient.utils.PageRegister.REPORT_VIEW_PAGE;
 @Setter
 public class ReportView extends AbstractControllerTools implements Serializable {
 
-    // Limit drawn graph to avoid steady visual narrowing of target range by global minimum or maximum measurements
-    final static int MAX_GRAPH_RECORDS = 14;
     @Autowired
     TankService tankService;
 
@@ -218,124 +200,15 @@ public class ReportView extends AbstractControllerTools implements Serializable 
         return REPORT_VIEW_PAGE.getNavigationableAddress();
     }
 
+    /**
+     * Delegates to the shared chart builder in {@link AbstractControllerTools};
+     * supplies the report-specific chart title ("Messdaten für &lt;Tank&gt;").
+     */
     private String generateJsonChartObject(List<BigDecimal> valuesList, List<String> labelsList, String graphLabel, boolean spanGAPs) {
-        LineChart chart = new LineChart();
-        LineData lineData = new LineData();
-        LineDataset lineDataset = new LineDataset();
-
-        // Setting Styling and Options
-        LineOptions options = buildLineOptions();
-
-        lineDataset.setData(valuesList);
-        lineDataset.setFill(new Fill<Boolean>(false));
-        lineDataset.setLabel(graphLabel);
-        lineDataset.setBorderColor(Color.DARK_TURQUOISE);
-        lineDataset.setSpanGaps(spanGAPs);
-        lineDataset.setLineTension(0.1f);
-
-        lineData.addDataset(lineDataset);
-        lineData.setLabels(labelsList);
-
-        // Add Threshold Lines if available
-        addThresholdLinesToLineDataModell(lineData, valuesList.size());
-
-        // Chart konfigurieren
-        chart.setData(lineData);
-        chart.setOptions(options);
-
-        return chart.toJson();
-    }
-
-    private LineOptions buildLineOptions() {
-        LineOptions options = new LineOptions();
-
-        // Legende
-        Legend legend = new Legend();
-        legend.setDisplay(true);
-        legend.setPosition(Legend.Position.TOP);
-
-        Title title = new Title();
-        title.setDisplay(true);
         String chartTitle = String.format(MessageUtil.getFromMessageProperties("reportview.chart.h", userSession.getLocale()),
                 getTankNameForId(selectedTankId, tanks));
-        title.setText(chartTitle);
-
-        options.setPlugins(new Plugins()
-                .setTitle(title)
-                .setLegend(legend));
-
-
-        // Linien-Konfiguration
-        LineElements lineElements = new LineElements();// Linien-Konfiguration
-        Line line = new Line();
-        line.setTension(0.1f);
-        line.setBorderWidth(2);
-        lineElements.setLine(line);
-        options.setElements(lineElements);
-
-
-        // Responsive Design
-        options.setResponsive(true);
-        options.setMaintainAspectRatio(true);
-
-        // Animations
-        options.setAnimations(new Animations(AnimationType.X, new Animation().setDuration(1000)));
-
-        return options;
-    }
-
-    private void addThresholdLinesToLineDataModell(@NotNull LineData lineData, @NotNull int dataPointsToThresholded) {
-        ParameterTo parameterTo = null;
-        try {
-            parameterTo = measurementService.getParameterFor(selectedUnitId, userSession.getLanguage(),userSession.getSabiBackendToken());
-        } catch (Exception e) {
-            log.error("Could not Reach Backend to access detail parameter infos for unit {}", selectedUnitId);
-            log.error(e.getMessage(), e);
-            return;
-        }
-
-        if (parameterTo != null) {
-            if (log.isDebugEnabled()) {
-                log.debug("Found Threshold infos for {}. Add them to the chart for {}",
-                        parameterTo, getUnitSignForId(selectedUnitId, knownUnits));
-            }
-
-            // Minimum Threshold Line
-            LineDataset minThresholdDataSet = new LineDataset();
-            minThresholdDataSet.setLabel("min.");
-            minThresholdDataSet.setBorderColor(Color.GREEN);
-            minThresholdDataSet.setLineTension(0f);  // Gerade Linie für Threshold
-            minThresholdDataSet.setBorderDash(Arrays.asList(5, 5));  // Gestrichelte Linie
-            minThresholdDataSet.setPointRadius(Collections.singletonList(0));  // Keine Punkte anzeigen
-            minThresholdDataSet.setFill(new Fill<Boolean>(false));
-            minThresholdDataSet.setBorderWidth(1);
-
-            // Maximum Threshold Line
-            LineDataset maxThresholdDataSet = new LineDataset();
-            maxThresholdDataSet.setLabel("max.");
-            maxThresholdDataSet.setBorderColor(Color.RED);
-            maxThresholdDataSet.setLineTension(0f);  // Gerade Linie für Threshold
-            maxThresholdDataSet.setBorderDash(Arrays.asList(5, 5));  // Gestrichelte Linie
-            maxThresholdDataSet.setPointRadius(Collections.singletonList(0));  // Keine Punkte anzeigen
-            maxThresholdDataSet.setFill(new Fill<Boolean>(false));
-            maxThresholdDataSet.setBorderWidth(1);
-
-            // Threshold-Werte für jeden Datenpunkt generieren
-            List<BigDecimal> min_values = new ArrayList<BigDecimal>();
-            List<BigDecimal> max_values = new ArrayList<BigDecimal>();
-
-            for (int i = 0; i < dataPointsToThresholded; i++) {
-                min_values.add(BigDecimal.valueOf(parameterTo.getMinThreshold()));
-                max_values.add(BigDecimal.valueOf(parameterTo.getMaxThreshold()));
-            }
-
-            minThresholdDataSet.setData(min_values);
-            maxThresholdDataSet.setData(max_values);
-
-            // Threshold Lines zum Chart hinzufügen
-            lineData.addDataset(minThresholdDataSet);
-            lineData.addDataset(maxThresholdDataSet);
-        }
+        return buildLineChartJson(valuesList, labelsList, graphLabel, spanGAPs, chartTitle,
+                selectedUnitId, measurementService, userSession);
     }
 
     @PostConstruct

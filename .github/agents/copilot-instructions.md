@@ -35,4 +35,8 @@ Java 25, Spring Boot 4: Follow standard conventions
 - 001-ai-data-export: Added Java 25, Spring Boot 4
 
 <!-- MANUAL ADDITIONS START -->
+- 2026-12-21: PrimeFaces is now **16.x** (joinfaces 6.2.0, see `sabi-webclient/pom.xml`). The
+  auto-generated spec lines above still say "PrimeFaces 15.x" (planned on that version) — trust
+  the POM over those lines. PF16 breaking changes handled so far: `p:separator` → `p:divider`,
+  `p:lineChart` → `p:chart` (JSON string value).
 <!-- MANUAL ADDITIONS END -->

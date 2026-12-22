@@ -13,7 +13,7 @@ by `NotificationServiceImpl.sendMeasurementReminderEmail(...)`.
 | From | `sabi.email.no-reply-address` (default `no-reply@sabi-project.net`) — **not** `spring.mail.username` |
 | To | User's verified email address (`UserEntity.email`) |
 | Subject | Localized, key `reminder.email.subject` |
-| Format | HTML with plain-text alternative (multipart/alternative via `MimeMessageHelper(..., true)`), **no tracking pixels** (privacy) |
+| Format | HTML with plain-text alternative (`multipart/alternative`, built directly with jakarta.mail — see below), **no tracking pixels** (privacy). When at least one overdue unit has a measurement history, the HTML part is wrapped in `multipart/related` with one inline PNG trend chart per unit (RFC 2386, see "Inline trend charts") |
 | SMTP | Existing `spring.mail.*` auto-configuration (`SABI_SMTP_*` env vars) |
 
 ## Message structure (FR-005)
@@ -30,11 +30,15 @@ by `NotificationServiceImpl.sendMeasurementReminderEmail(...)`.
    | Last value | `lastValue` formatted with the unit, **or** the localized "no measurement recorded yet" placeholder when never measured |
    | Last measured | `lastMeasuredOn` formatted in the user's locale, **or** the same placeholder |
 
-5. **Measurement-page link** — `{sabi.email.base-url}/secured/measureView.xhtml`, localized
+5. **Inline trend charts (HTML part only)** — for every overdue unit that has at least one
+    measurement, a direct `<tr>` below the unit row embeds a server-rendered PNG line chart
+    (`ReminderTrendChartRenderer`, JFreeChart) of the newest 14 measurements via a `cid:` URI.
+    The plain-text alternative never contains charts (mail clients without HTML support stay readable).
+6. **Measurement-page link** — `{sabi.email.base-url}/secured/measureView.xhtml`, localized
    link label.
-6. **Profile-settings link** — `{sabi.email.base-url}/secured/userProfile.xhtml`, localized
+7. **Profile-settings link** — `{sabi.email.base-url}/secured/userProfile.xhtml`, localized
    link label (where reminders can be changed or disabled).
-7. **Footer** — short note on how to adjust/disable the cadence (points at the profile link).
+8. **Footer** — short note on how to adjust/disable the cadence (points at the profile link).
 
 ## Localization keys — `i18n/ReminderEmailMessages` (6 bundles, server-side)
 
@@ -53,6 +57,22 @@ All keys MUST exist in all 6 files (`ReminderEmailMessages.properties` fallback 
 | `reminder.email.measurement_link_label` | Link label → measurement page | — |
 | `reminder.email.profile_link_label` | Link label → profile settings | — |
 | `reminder.email.footer` | Footer / how to change cadence | — |
+| `reminder.email.chart.caption` | Inline PNG chart title | `%s` = unit sign, `%d` = number of points (rendered via `String.format`) |
+
+## Inline trend charts (MIME structure)
+
+Emails cannot execute JavaScript, so the chart is a server-rendered PNG (JFreeChart, 640×280 px)
+embedded per overdue unit that has measurement history (newest 14 points, `EmailReminderServiceImpl.MAX_CHART_POINTS`).
+
+- **No charts** (no unit has history): message stays `multipart/alternative[text/plain, text/html]` — the documented baseline.
+- **With charts**: `multipart/alternative[text/plain, multipart/related[text/html, image/png…]]`.
+  Each PNG part carries `Content-ID: <sabi-chart-{i}@sabi-project.net>` and is referenced by the
+  HTML row via `cid:sabi-chart-{i}@sabi-project.net`. The plain-text alternative is unchanged.
+- **Font requirement**: the backend container must provide at least one font family
+  (`fontconfig` + `ttf-dejavu`, see `devops/sabi_docker_sdk/sabi-backend/Dockerfile`) — AWT text
+  rendering (axis labels, chart title) produces no glyphs otherwise.
+- **Failure handling**: if PNG rendering fails for a unit, that unit's chart is dropped from the
+  HTML and the parts (logged as ERROR); the email is still sent with the remaining charts.
 
 Date/value formatting uses the user's `Locale` (from `UserEntity.language`) so numbers and
 dates render in the user's locale (spec edge case "Timezone/locale").

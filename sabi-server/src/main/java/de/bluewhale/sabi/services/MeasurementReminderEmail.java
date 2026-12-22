@@ -34,11 +34,23 @@ public record MeasurementReminderEmail(
     /**
      * One overdue unit row of the email table.
      *
-     * @param unitSign        e.g. "NO3 (mg/l)" — from the unit catalogue
-     * @param lastValue       last measured value; NULL when never measured
-     * @param lastMeasuredOn  last measurement timestamp; NULL when never measured
+     * @param unitSign           e.g. "NO3 (mg/l)" — from the unit catalogue
+     * @param lastValue          last measured value; NULL when never measured
+     * @param lastMeasuredOn     last measurement timestamp; NULL when never measured
+     * @param recentMeasurements  newest-first history for the inline trend chart (empty = never measured, no chart)
      */
-    public record OverdueUnit(String unitSign, Float lastValue, LocalDateTime lastMeasuredOn) {
+    public record OverdueUnit(String unitSign, Float lastValue, LocalDateTime lastMeasuredOn,
+                              List<DataPoint> recentMeasurements) {
+
+        /**
+         * One measurement point of the trend chart.
+         *
+         * @param measuredOn timestamp of the measurement
+         * @param value      measured value
+         */
+        public record DataPoint(LocalDateTime measuredOn, float value) {
+        }
+
     }
 
 }

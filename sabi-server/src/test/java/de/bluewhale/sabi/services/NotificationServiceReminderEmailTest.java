@@ -160,10 +160,76 @@ public class NotificationServiceReminderEmailTest {
                 USERNAME,
                 "en",
                 List.of(
-                        new MeasurementReminderEmail.OverdueUnit("NO3 (mg/l)", LAST_VALUE, LAST_MEASURED_ON),
-                        new MeasurementReminderEmail.OverdueUnit("PO4 (mg/l)", null, null)),
+                        new MeasurementReminderEmail.OverdueUnit("NO3 (mg/l)", LAST_VALUE, LAST_MEASURED_ON, List.of()),
+                        new MeasurementReminderEmail.OverdueUnit("PO4 (mg/l)", null, null, List.of())),
                 "https://sabi-project.net/secured/measureView.xhtml",
                 "https://sabi-project.net/secured/userProfile.xhtml");
+    }
+
+    /** Payload where the NO3 unit carries a 3-point measurement history (newest first). */
+    private MeasurementReminderEmail buildPayloadWithChartHistory() {
+        List<MeasurementReminderEmail.OverdueUnit.DataPoint> history = List.of(
+                new MeasurementReminderEmail.OverdueUnit.DataPoint(LocalDateTime.of(2026, 12, 14, 8, 0), 7.5f),
+                new MeasurementReminderEmail.OverdueUnit.DataPoint(LocalDateTime.of(2026, 12, 7, 8, 0), 6.5f),
+                new MeasurementReminderEmail.OverdueUnit.DataPoint(LocalDateTime.of(2026, 11, 30, 8, 0), LAST_VALUE));
+        return new MeasurementReminderEmail(
+                42L,
+                USER_EMAIL,
+                USERNAME,
+                "en",
+                List.of(
+                        new MeasurementReminderEmail.OverdueUnit("NO3 (mg/l)", 7.5f,
+                                LocalDateTime.of(2026, 12, 14, 8, 0), history),
+                        new MeasurementReminderEmail.OverdueUnit("PO4 (mg/l)", null, null, List.of())),
+                "https://sabi-project.net/secured/measureView.xhtml",
+                "https://sabi-project.net/secured/userProfile.xhtml");
+    }
+
+    @Test
+    void testReminderEmailWithTrendCharts_wrapsHtmlInMultipartRelatedWithCidPngs() throws Exception {
+        notificationService.sendMeasurementReminderEmail(buildPayloadWithChartHistory(), Locale.GERMAN);
+
+        MimeMessage sent = sentMessages.get(sentMessages.size() - 1);
+        MimeMultipart alternative = multipartOf(sent);
+        assertEquals(2, alternative.getCount());
+
+        BodyPart textPart = null;
+        BodyPart relatedPart = null;
+        for (int i = 0; i < alternative.getCount(); i++) {
+            BodyPart part = alternative.getBodyPart(i);
+            if (part.isMimeType("text/plain")) {
+                textPart = part;
+            } else if (part.isMimeType("multipart/related")) {
+                relatedPart = part;
+            }
+        }
+        assertNotNull(textPart, "plain-text alternative must be present");
+        assertNotNull(relatedPart, "multipart/related wrapper must be present when charts are embedded");
+
+        MimeMultipart related = (MimeMultipart) relatedPart.getContent();
+        assertEquals(2, related.getCount(), "related block = html part + exactly one png (only NO3 has history)");
+        BodyPart htmlInRelated = related.getBodyPart(0);
+        assertTrue(htmlInRelated.isMimeType("text/html"));
+        String html = (String) htmlInRelated.getContent();
+        assertTrue(html.contains("cid:sabi-chart-0@sabi-project.net"), "html must reference the chart cid:");
+        assertTrue(html.contains("NO3 (mg/l)"), "unit row above the chart must be present");
+
+        // exactly one image part (only NO3 has history; PO4 never measured)
+        BodyPart pngPart = related.getBodyPart(1);
+        assertTrue(pngPart.isMimeType("image/png"));
+        assertEquals("<sabi-chart-0@sabi-project.net>", pngPart.getHeader("Content-ID")[0]);
+        byte[] png = (byte[]) pngPart.getContent();
+        assertTrue(png.length > 0);
+        // PNG magic bytes: 89 50 4E 47 0D 0A 1A 0A
+        assertEquals((byte) 0x89, png[0]);
+        assertEquals('P', png[1]);
+        assertEquals('N', png[2]);
+        assertEquals('G', png[3]);
+
+        // The plain-text alternative must stay chart-free (no cid: references).
+        String text = (String) textPart.getContent();
+        assertFalse(text.contains("cid:"), "plain-text alternative must not reference chart cids");
+        assertTrue(text.contains("NO3 (mg/l)"), "plain-text table row must be unchanged");
     }
 
     private static String formatValue(Locale locale) {

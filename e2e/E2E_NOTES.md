@@ -1,6 +1,6 @@
 # E2E Knowledge Base (Playwright)
 
-Persistent knowledge for future sessions: environment, PrimeFaces 15 quirks, and the
+Persistent knowledge for future sessions: environment, PrimeFaces quirks, and the
 established test patterns. **Read this before writing or debugging E2E tests** — it
 captures lessons that previously cost hours of re-discovery across context resets.
 
@@ -17,7 +17,11 @@ captures lessons that previously cost hours of re-discovery across context reset
 Build: `cd sabi-webclient && mvn package -DskipTests` (~1 min). Run:
 `cd e2e && npx playwright test <spec>` (30 s timeout per assertion, chromium).
 
-## PrimeFaces 15 `selectOneMenu` — known quirks (why E2E-critical pages avoid it)
+## PrimeFaces `selectOneMenu` — known quirks (why E2E-critical pages avoid it)
+
+> **Version note:** observed on PrimeFaces 15.x (joinfaces 6.1.x, verified 2026-11). The project
+> now runs joinfaces 6.2.0 / PrimeFaces 16.x — re-verify these behaviors on PF16 before relying
+> on them (especially the `_input` suffix markup in item 5).
 
 1. **Re-selecting an already-selected option fires NO change event.** PF's `selectItem()`
    compares the clicked option value with the current selection; if equal → no behavior

@@ -24,6 +24,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.context.annotation.RequestScope;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -59,6 +62,9 @@ public class MeasurementListView extends AbstractControllerTools implements Seri
     private List<UnitTo> knownUnits;
     private List<MeasurementTo> measurementsTakenByUser = Collections.emptyList();
     private MeasurementTo measurement = new MeasurementTo();
+
+    /** Chart.js JSON for the last MAX_GRAPH_RECORDS measurements of the selected tank+unit (latest-trend view). */
+    private String recentChartJson;
 
     @PostConstruct
     public void init() {
@@ -111,6 +117,9 @@ public class MeasurementListView extends AbstractControllerTools implements Seri
 
         fetchUsersLatestMeasurements();
 
+        // Initial "latest trend" chart for the (re)selected tank+unit pair, if any is selected yet.
+        refreshRecentChart();
+
     }
 
     private void fetchUsersLatestMeasurements() {
@@ -124,6 +133,53 @@ public class MeasurementListView extends AbstractControllerTools implements Seri
     }
 
     /**
+     * Rebuilds the "latest trend" chart for the tank/unit pair currently selected in the entry form.
+     * Shows the last {@link AbstractControllerTools#MAX_GRAPH_RECORDS} measurements as a line chart
+     * (same logic as the report page), including min/max threshold lines. Called after every save
+     * and when the tank or unit selection changes, so the user always sees the current trend right
+     * after recording a new value.
+     */
+    private void refreshRecentChart() {
+        Long tankId = measurement.getAquariumId();
+        Integer unitId = measurement.getUnitId();
+        if (tankId == null || unitId == null || unitId == 0) {
+            recentChartJson = null;
+            return;
+        }
+        try {
+            List<MeasurementTo> all = measurementService.getMeasurementsForUsersTankFilteredByUnit(
+                    userSession.getSabiBackendToken(), tankId, unitId);
+            if (all == null || all.isEmpty()) {
+                recentChartJson = null;
+                return;
+            }
+
+            // Ascending by measuredOn, then keep the newest MAX_GRAPH_RECORDS points.
+            all.sort(Comparator.comparing(MeasurementTo::getMeasuredOn));
+            List<MeasurementTo> recent = all.size() > MAX_GRAPH_RECORDS
+                    ? all.subList(all.size() - MAX_GRAPH_RECORDS, all.size())
+                    : all;
+
+            List<BigDecimal> values = new ArrayList<>();
+            List<String> labels = new ArrayList<>();
+            for (MeasurementTo m : recent) {
+                values.add(BigDecimal.valueOf(m.getMeasuredValue()));
+                labels.add(m.getMeasuredOn().toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE));
+            }
+
+            String seriesLabel = getUnitSignForId(unitId);
+            // Same title convention as the report page ("Messdaten für <Tank>")
+            String chartTitle = String.format(MessageUtil.getFromMessageProperties("reportview.chart.h", userSession.getLocale()),
+                    getTankNameForId(tankId));
+            recentChartJson = buildLineChartJson(values, labels, seriesLabel, true, chartTitle,
+                    unitId, measurementService, userSession);
+        } catch (BusinessException e) {
+            log.error("Could not fetch measurements for chart, tank {} unit {}: {}", tankId, unitId, e.getMessage());
+            recentChartJson = null;
+        }
+    }
+
+    /**
      * Deterministic fallback selection: the tank with the lowest ID. The backend returns tanks
      * without a guaranteed order, so "first in list" would be non-deterministic.
      */
@@ -132,6 +188,11 @@ public class MeasurementListView extends AbstractControllerTools implements Seri
                 .min(Comparator.comparing(AquariumTo::getId))
                 .map(AquariumTo::getId)
                 .orElse(null);
+    }
+
+    /** True when both a tank and a measurement unit are selected in the entry form (drives chart rendering). */
+    public boolean hasChartSelection() {
+        return measurement.getAquariumId() != null && measurement.getUnitId() != 0;
     }
 
     /**
@@ -164,10 +225,20 @@ public class MeasurementListView extends AbstractControllerTools implements Seri
 
     /**
      * AJAX listener for the tank selectOneMenu: persists the selected tank in the session so
-     * that re-entering this view restores the user's selection (spec 007, issue: re-entry).
+     * that re-entering this view restores the user's selection (spec 007, issue: re-entry)
+     * and refreshes the latest-trend chart for the new tank+unit pair.
      */
     public void onTankSelect() {
         userSession.setLastSelectedTankId(measurement.getAquariumId());
+        refreshRecentChart();
+    }
+
+    /**
+     * AJAX listener for the unit selectOneMenu: refreshes the latest-trend chart for the
+     * newly selected measurement unit.
+     */
+    public void onUnitSelect() {
+        refreshRecentChart();
     }
 
     public String save() {
@@ -176,6 +247,10 @@ public class MeasurementListView extends AbstractControllerTools implements Seri
             try {
                 measurementService.save(measurement, userSession.getSabiBackendToken());
                 fetchUsersLatestMeasurements();
+                // The chart in init() was built for the pre-save tank/unit pair (request-scope bean
+                // is created before the form values are applied); rebuild it with the saved values
+                // so the new measurement is visible in the trend immediately.
+                refreshRecentChart();
                 MessageUtil.info("submitState", "common.save.confirmation.t", userSession.getLocale());
             } catch (Exception e) {
                 log.error("Couldn't save measurement {} {}",measurement, e);
@@ -198,6 +273,8 @@ public class MeasurementListView extends AbstractControllerTools implements Seri
 
     public void editMeasurement(MeasurementTo existingMeasurement) {
         measurement = existingMeasurement;
+        // Switch the latest-trend chart to the tank+unit pair of the record being edited.
+        refreshRecentChart();
     }
 
     public String getGetDescriptionFor(Integer unitId) {

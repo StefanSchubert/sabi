@@ -30,8 +30,9 @@
                     <p:outputLabel for="aquarium" value="#{msg['common.tankchoice.l']}"/>
                     <!-- Native <select> (h:selectOneMenu), NOT p:selectOneMenu: deterministic for
                          Playwright (selectOption on the visible <select>, no trigger/panel dance,
-                         no PF 15 re-select quirk). p:ajax still fires on the native change event
-                         (JSF 2.3+ behavior events). See e2e/E2E_NOTES.md. -->
+                         no PF 15 re-select quirk — observed on PF15; see e2e/E2E_NOTES.md for
+                         the version note and re-verification on PF16). p:ajax still fires on the
+                         native change event (JSF 2.3+ behavior events). See e2e/E2E_NOTES.md. -->
                     <h:selectOneMenu id="aquarium" value="#{maintenanceView.selectedAquariumId}" required="true">
                         <f:selectItem itemLabel="#{msg['common.select.l']}" itemValue="#{null}"/>
                         <f:selectItems value="#{maintenanceView.tanks}" var="tank"

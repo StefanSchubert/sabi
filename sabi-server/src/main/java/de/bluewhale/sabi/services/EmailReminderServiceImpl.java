@@ -39,6 +39,9 @@ public class EmailReminderServiceImpl implements EmailReminderService {
     public static final int MAX_INTERVAL_DAYS = 30;
     public static final int DEFAULT_INTERVAL_DAYS = 7;
 
+    /** Maximum number of measurement points embedded in one email trend chart (block C). */
+    public static final int MAX_CHART_POINTS = 14;
+
     private static final String MEASUREMENT_PAGE_PATH = "/secured/measureView.xhtml";
     private static final String PROFILE_PAGE_PATH = "/secured/userProfile.xhtml";
 
@@ -148,10 +151,20 @@ public class EmailReminderServiceImpl implements EmailReminderService {
 
             String unitSign = resolveUnitSign(reminder.getUnitId());
             if (lastMeasurement.isEmpty()) {
-                result.add(new MeasurementReminderEmail.OverdueUnit(unitSign, null, null));
+                // Never measured → no history, no chart (empty list keeps the payload JSON-safe).
+                result.add(new MeasurementReminderEmail.OverdueUnit(unitSign, null, null, List.of()));
             } else {
+                // Newest-first history for the inline trend chart (limited to the newest points).
+                List<MeasurementReminderEmail.OverdueUnit.DataPoint> recentPoints =
+                        measurementRepository.findByUserAndUnitIdOrderByMeasuredOnDesc(user, reminder.getUnitId())
+                                .stream()
+                                .limit(MAX_CHART_POINTS)
+                                .map(e -> new MeasurementReminderEmail.OverdueUnit.DataPoint(
+                                        e.getMeasuredOn(), e.getMeasuredValue()))
+                                .toList();
                 result.add(new MeasurementReminderEmail.OverdueUnit(
-                        unitSign, lastMeasurement.get().getMeasuredValue(), lastMeasurement.get().getMeasuredOn()));
+                        unitSign, lastMeasurement.get().getMeasuredValue(), lastMeasurement.get().getMeasuredOn(),
+                        recentPoints));
             }
         }
         return result;

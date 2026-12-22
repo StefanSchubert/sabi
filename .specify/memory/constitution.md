@@ -198,7 +198,7 @@ Der folgende Stack ist verbindlich für das SABI-Projekt:
 | Schicht           | Technologie                     | Constraint                              |
 |-------------------|---------------------------------|-----------------------------------------|
 | Backend           | Spring-Boot 4 + Java 25         | MUSS LTS-Java-Version verwenden         |
-| Frontend          | JSF 2.3 + Primefaces 15.x       | MUSS i18n-fähig sein                    |
+| Frontend          | JSF 2.3 + Primefaces 16.x       | MUSS i18n-fähig sein                    |
 | Persistenz        | MariaDB 10.x + JPA (EclipseLink)| Schema-Evolution ausschließlich via Flyway |
 | API-Dokumentation | OpenAPI 3.x (springdoc-v2)      | MUSS aktuell und vollständig sein       |
 | CI/CD             | GitHub Actions (Maven + CodeQL) | MUSS bei jedem Push grün sein           |

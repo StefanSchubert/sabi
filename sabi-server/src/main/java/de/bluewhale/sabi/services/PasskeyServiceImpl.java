@@ -51,6 +51,7 @@ import de.bluewhale.sabi.persistence.repositories.WebAuthnCredentialRepository;
 import com.webauthn4j.server.ServerProperty;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -71,6 +72,9 @@ import java.util.concurrent.ThreadLocalRandom;
  * <p>Design notes:
  * <ul>
  *   <li>One passkey per user (unique FK in webauthn_credential).</li>
+ *   <li>Email-less login: if no identity is supplied, the challenge goes into the anonymous
+ *       slot (pseudo user id 0) and the account is resolved in {@link #completeLogin} from
+ *       the credential id returned by the browser — possible because of the 1:1 mapping.</li>
  *   <li>Challenges are kept in an in-memory store (single-node backend deployment,
  *       one Docker container) with a 5-minute TTL.</li>
  *   <li>The browser supplies the webclient origin with every request; the server stores it
@@ -88,6 +92,9 @@ public class PasskeyServiceImpl implements PasskeyService {
 
     private static final String PURPOSE_LOGIN = "login";
     private static final String PURPOSE_REGISTER = "register";
+
+    /** Pseudo user id for the challenge slot of email-less logins (real user ids start at 1). */
+    private static final long ANONYMOUS_LOGIN_USER_ID = 0L;
 
     /** Challenges expire after 5 minutes. */
     private static final long CHALLENGE_TTL_MILLIS = 5 * 60L * 1000L;
@@ -200,25 +207,38 @@ public class PasskeyServiceImpl implements PasskeyService {
 
     @Override
     public PasskeyAssertionOptionsTo createLoginOptions(String loginIdentifier, String origin) throws BusinessException {
-        UserEntity user = resolveUser(loginIdentifier);
-        WebAuthnCredentialEntity credential = (user == null)
-                ? null
-                : credentialRepository.findByUser(user).orElse(null);
-        if (credential == null) {
-            // No user or no passkey — same response, don't leak which case applies.
-            log.info("PASSKEY_LOGIN_OPTIONS_NO_CREDENTIAL");
-            throw BusinessException.with(AuthMessageCodes.PASSKEY_NOT_REGISTERED);
-        }
-
         String originChecked = checkOrigin(origin);
         byte[] challenge = randomChallenge();
-        storeChallenge(user.getId(), PURPOSE_LOGIN, challenge, originChecked);
 
-        PublicKeyCredentialDescriptor descriptor = new PublicKeyCredentialDescriptor(
-                PublicKeyCredentialType.PUBLIC_KEY, credential.getCredentialId(), null);
-        PublicKeyCredentialRequestOptions options = new PublicKeyCredentialRequestOptions(
-                new DefaultChallenge(challenge), CREDENTIAL_TIMEOUT_MS, rpIdFrom(originChecked),
-                List.of(descriptor), UserVerificationRequirement.PREFERRED, null);
+        PublicKeyCredentialRequestOptions options;
+        if (loginIdentifier == null || loginIdentifier.isBlank()) {
+            // Email-less flow: no identity is given, so the challenge lands in the anonymous slot.
+            // The account is identified later in completeLogin() from the credential id returned
+            // by the browser (one passkey per user => 1:1 mapping). Without allowCredentials the
+            // platform prompt shows a generic "sign in with a passkey" request.
+            storeChallenge(ANONYMOUS_LOGIN_USER_ID, PURPOSE_LOGIN, challenge, originChecked);
+            options = new PublicKeyCredentialRequestOptions(
+                    new DefaultChallenge(challenge), CREDENTIAL_TIMEOUT_MS, rpIdFrom(originChecked),
+                    List.of(), UserVerificationRequirement.PREFERRED, null);
+            log.debug("PASSKEY_LOGIN_OPTIONS_ANONYMOUS");
+        } else {
+            UserEntity user = resolveUser(loginIdentifier);
+            WebAuthnCredentialEntity credential = (user == null)
+                    ? null
+                    : credentialRepository.findByUser(user).orElse(null);
+            if (credential == null) {
+                // No user or no passkey — same response, don't leak which case applies.
+                log.info("PASSKEY_LOGIN_OPTIONS_NO_CREDENTIAL");
+                throw BusinessException.with(AuthMessageCodes.PASSKEY_NOT_REGISTERED);
+            }
+            storeChallenge(user.getId(), PURPOSE_LOGIN, challenge, originChecked);
+
+            PublicKeyCredentialDescriptor descriptor = new PublicKeyCredentialDescriptor(
+                    PublicKeyCredentialType.PUBLIC_KEY, credential.getCredentialId(), null);
+            options = new PublicKeyCredentialRequestOptions(
+                    new DefaultChallenge(challenge), CREDENTIAL_TIMEOUT_MS, rpIdFrom(originChecked),
+                    List.of(descriptor), UserVerificationRequirement.PREFERRED, null);
+        }
 
         PasskeyAssertionOptionsTo to = new PasskeyAssertionOptionsTo();
         to.setOptionsJson(objectConverter.getJsonConverter().writeValueAsString(options));
@@ -226,17 +246,42 @@ public class PasskeyServiceImpl implements PasskeyService {
     }
 
     @Override
+    @Transactional
     public UserEntity completeLogin(PasskeyLoginVerifyRequestTo request) throws BusinessException {
-        UserEntity user = resolveUser(request.getEmail());
-        WebAuthnCredentialEntity credential = (user == null)
-                ? null
-                : credentialRepository.findByUser(user).orElse(null);
-        if (credential == null) {
-            log.info("PASSKEY_LOGIN_NO_CREDENTIAL");
-            throw BusinessException.with(AuthMessageCodes.PASSKEY_NOT_REGISTERED);
+        long challengeUserId;
+        WebAuthnCredentialEntity credential;
+
+        if (request.getEmail() == null || request.getEmail().isBlank()) {
+            // Email-less flow: identify the account from the credential id (1:1 mapping —
+            // every user owns exactly one passkey). The challenge was issued in the anonymous slot.
+            byte[] credentialId;
+            try {
+                credentialId = base64UrlDecode(request.getCredentialId(), "credentialId");
+            } catch (IllegalArgumentException e) {
+                throw BusinessException.with(AuthMessageCodes.PASSKEY_VERIFICATION_FAILED);
+            }
+            credential = credentialRepository.findByCredentialId(credentialId).orElse(null);
+            if (credential == null) {
+                log.info("PASSKEY_LOGIN_NO_CREDENTIAL");
+                throw BusinessException.with(AuthMessageCodes.PASSKEY_NOT_REGISTERED);
+            }
+            challengeUserId = ANONYMOUS_LOGIN_USER_ID;
+        } else {
+            UserEntity userByIdentifier = resolveUser(request.getEmail());
+            credential = (userByIdentifier == null)
+                    ? null
+                    : credentialRepository.findByUser(userByIdentifier).orElse(null);
+            if (credential == null) {
+                log.info("PASSKEY_LOGIN_NO_CREDENTIAL");
+                throw BusinessException.with(AuthMessageCodes.PASSKEY_NOT_REGISTERED);
+            }
+            challengeUserId = userByIdentifier.getId();
         }
 
-        ChallengeEntry entry = takeChallenge(user.getId(), PURPOSE_LOGIN);
+        // Lazy OneToOne reference — resolves inside the transaction opened above.
+        UserEntity user = credential.getUser();
+
+        ChallengeEntry entry = takeChallenge(challengeUserId, PURPOSE_LOGIN);
         ServerProperty serverProperty = buildServerProperty(entry.origin(), entry.challenge());
 
         COSEKey coseKey = rebuildCoseKey(credential);

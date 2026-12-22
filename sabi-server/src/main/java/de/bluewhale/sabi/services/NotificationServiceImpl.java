@@ -24,6 +24,8 @@ import java.text.NumberFormat;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
 
@@ -177,6 +179,7 @@ public class NotificationServiceImpl implements NotificationService {
         String measurementLinkLabel = bundle.getString("reminder.email.measurement_link_label");
         String profileLinkLabel = bundle.getString("reminder.email.profile_link_label");
         String footer = bundle.getString("reminder.email.footer");
+        String chartCaptionTemplate = bundle.getString("reminder.email.chart.caption");
 
         MimeMessage message = mailer.createMimeMessage();
         // Standard multipart/alternative (plain text + HTML, contracts/email-template.md FR-006).
@@ -187,6 +190,10 @@ public class NotificationServiceImpl implements NotificationService {
         message.setRecipient(Message.RecipientType.TO, new InternetAddress(payload.emailAddress()));
         message.setSubject(subject, "UTF-8");
 
+        // Trend charts (block C): render the PNGs first so a rendering failure simply drops
+        // that unit's chart from both the HTML reference list and the attachment parts.
+        List<ChartPart> chartParts = renderChartsForUnits(payload.overdueUnits(), locale, chartCaptionTemplate);
+
         MimeMultipart alternative = new MimeMultipart("alternative");
         MimeBodyPart textPart = new MimeBodyPart();
         textPart.setText(buildPlainTextBody(greeting, intro, unitHeader, valueHeader, dateHeader,
@@ -194,10 +201,33 @@ public class NotificationServiceImpl implements NotificationService {
         alternative.addBodyPart(textPart);
 
         MimeBodyPart htmlPart = new MimeBodyPart();
-        htmlPart.setContent(buildHtmlBody(greeting, intro, unitHeader, valueHeader, dateHeader,
-                noMeasurement, measurementLinkLabel, profileLinkLabel, footer, payload, locale),
-                "text/html; charset=UTF-8");
-        alternative.addBodyPart(htmlPart);
+        String html = buildHtmlBody(greeting, intro, unitHeader, valueHeader, dateHeader,
+                noMeasurement, measurementLinkLabel, profileLinkLabel, footer, payload, chartParts, locale);
+
+        if (chartParts.isEmpty()) {
+            // Contract structure without charts: plain text/html alternative.
+            htmlPart.setContent(html, "text/html; charset=UTF-8");
+            alternative.addBodyPart(htmlPart);
+        } else {
+            // Inline PNG charts (RFC 2386): the HTML part moves into a multipart/related
+            // together with the image parts it references via cid: URIs. The plain-text
+            // alternative stays chart-free. jakarta.mail 2.x: Multipart no longer IS-A
+            // BodyPart, so the related block goes in via MimeBodyPart.setContent(Multipart).
+            MimeMultipart related = new MimeMultipart("related");
+            htmlPart.setContent(html, "text/html; charset=UTF-8");
+            related.addBodyPart(htmlPart);
+
+            for (int i = 0; i < chartParts.size(); i++) {
+                MimeBodyPart imagePart = new MimeBodyPart();
+                imagePart.setContent(chartParts.get(i).png(), "image/png");
+                imagePart.setHeader("Content-ID", "<" + chartContentId(i) + ">");
+                related.addBodyPart(imagePart);
+            }
+
+            MimeBodyPart relatedWrapper = new MimeBodyPart();
+            relatedWrapper.setContent(related);
+            alternative.addBodyPart(relatedWrapper);
+        }
 
         message.setContent(alternative);
 
@@ -211,6 +241,52 @@ public class NotificationServiceImpl implements NotificationService {
         mailer.send(message);
         // PII rule: log user_id= only, never the email address
         log.info("Sent measurement reminder email for user_id={}", payload.userId());
+    }
+
+    /** One successfully rendered trend chart: the overdue unit row plus its PNG bytes. */
+    private record ChartPart(MeasurementReminderEmail.OverdueUnit unit, byte[] png) {
+    }
+
+    /**
+     * Renders one PNG trend chart per overdue unit that carries a measurement history.
+     * Units whose rendering fails are dropped (logged), so the email is sent chart-free
+     * rather than with a broken cid: reference.
+     */
+    private List<ChartPart> renderChartsForUnits(List<MeasurementReminderEmail.OverdueUnit> overdueUnits,
+                                                 Locale locale, String chartCaptionTemplate) {
+        List<ChartPart> chartParts = new ArrayList<>();
+        for (MeasurementReminderEmail.OverdueUnit unit : overdueUnits) {
+            if (unit.recentMeasurements() == null || unit.recentMeasurements().isEmpty()) {
+                continue;
+            }
+            try {
+                byte[] png = ReminderTrendChartRenderer.renderPng(
+                        unit.recentMeasurements(),
+                        String.format(chartCaptionTemplate, unit.unitSign(), unit.recentMeasurements().size()),
+                        locale);
+                chartParts.add(new ChartPart(unit, png));
+            } catch (Exception e) {
+                // PII rule: unit signs are not personal data, safe to log.
+                log.error("Trend chart rendering failed for unit {}; email goes out without that chart",
+                        unit.unitSign(), e);
+            }
+        }
+        return chartParts;
+    }
+
+    /** cid: part of the Content-ID / image src pair for chart index {@code i}. */
+    private static String chartContentId(int i) {
+        return "sabi-chart-" + i + "@sabi-project.net";
+    }
+
+    /** Index of the chart rendered for the given unit (identity match on the shared record instance). */
+    private static int indexOfChartPart(List<ChartPart> chartParts, MeasurementReminderEmail.OverdueUnit unit) {
+        for (int i = 0; i < chartParts.size(); i++) {
+            if (chartParts.get(i).unit() == unit) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private String buildPlainTextBody(String greeting, String intro, String unitHeader, String valueHeader,
@@ -235,7 +311,7 @@ public class NotificationServiceImpl implements NotificationService {
     private String buildHtmlBody(String greeting, String intro, String unitHeader, String valueHeader,
                                  String dateHeader, String noMeasurement, String measurementLinkLabel,
                                  String profileLinkLabel, String footer, MeasurementReminderEmail payload,
-                                 Locale locale) {
+                                 List<ChartPart> chartParts, Locale locale) {
         StringBuilder sb = new StringBuilder();
         sb.append("<html><body>");
         sb.append("<p>").append(escapeHtml(greeting)).append("</p>");
@@ -248,6 +324,14 @@ public class NotificationServiceImpl implements NotificationService {
             sb.append("<tr><td>").append(escapeHtml(unit.unitSign())).append("</td>")
                     .append("<td>").append(escapeHtml(formatValue(unit.lastValue(), locale, noMeasurement))).append("</td>")
                     .append("<td>").append(escapeHtml(formatDate(unit.lastMeasuredOn(), locale, noMeasurement))).append("</td></tr>");
+            // Inline trend chart below the unit row (cid: resolves against the multipart/related parts)
+            int chartIndex = indexOfChartPart(chartParts, unit);
+            if (chartIndex >= 0) {
+                sb.append("<tr><td colspan=\"3\" style=\"padding:4px;\">")
+                        .append("<img src=\"cid:").append(chartContentId(chartIndex))
+                        .append("\" width=\"640\" alt=\"").append(escapeHtml(unit.unitSign())).append("\">")
+                        .append("</td></tr>");
+            }
         }
         sb.append("</table>");
         sb.append("<p><a href=\"").append(escapeHtml(payload.measurementPageUrl())).append("\">")

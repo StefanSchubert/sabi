@@ -1,6 +1,11 @@
 # Base container with amazon corretto
 FROM amazoncorretto:25-alpine
 
+# JFreeChart (measurement reminder email trend charts) renders text via AWT and needs
+# at least one installed font family — the base image ships none. fontconfig resolves
+# the font directory, ttf-dejavu provides the glyphs (~300 KB).
+RUN apk add --no-cache fontconfig ttf-dejavu
+
 # Copy sabis executable jar. You need to replace the jar from the assets dir after a new build
 # copyjars.sh will do it for you
 COPY assets/ /

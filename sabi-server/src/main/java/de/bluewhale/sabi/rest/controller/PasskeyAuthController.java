@@ -41,7 +41,8 @@ import java.util.Map;
  *
  * <p>Public endpoints (login flow, no JWT required):
  * <ul>
- *   <li>POST /api/auth/passkey/login/options — assertion options for the given user</li>
+ *   <li>POST /api/auth/passkey/login/options — assertion options (user identity optional;
+ *       email-less logins are resolved from the credential id in the verify step)</li>
  *   <li>POST /api/auth/passkey/login/verify — verifies the assertion, issues a Sabi JWT</li>
  * </ul>
  *

@@ -251,6 +251,30 @@ public class ReminderSchedulerTest {
     }
 
     // ------------------------------------------------------------------
+    // (d) TOCTOU: next_send_date advancing past the run date between selection and
+    //     processing must be skipped, never sent early (UAT 2026-12-22: a profile save
+    //     moved the cycle to today+7 mid-batch and the scheduler sent that future cycle)
+    // ------------------------------------------------------------------
+
+    @Test
+    void testCycleAdvancedPastRunDateBetweenSelectionAndProcessing_isSkippedWithoutSideEffects() {
+        // Given: a user whose next send date lies in the future relative to the run date.
+        // (run() would not have selected this user for that date – the state simulates
+        // next_send_date moving from a due date to a future one between selection and the
+        // re-fetch inside processUserInTransaction.)
+        UserEntity user = createReminderUser("sched_race@example.com", true, TODAY.plusDays(7), true);
+
+        // When
+        reminderScheduler.processUser(user.getId(), TODAY);
+
+        // Then: skipped without side effects – no email, no delivery record, date untouched
+        assertTrue(sentMessages.isEmpty());
+        assertTrue(deliveryRecordRepository
+                .findByUserIdAndCycleDate(user.getId(), TODAY.plusDays(7)).isEmpty());
+        assertEquals(TODAY.plusDays(7), reload(user).getEmailReminderNextSendDate());
+    }
+
+    // ------------------------------------------------------------------
     // helpers
     // ------------------------------------------------------------------
 

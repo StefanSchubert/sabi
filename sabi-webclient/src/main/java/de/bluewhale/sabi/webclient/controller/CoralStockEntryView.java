@@ -5,6 +5,7 @@
 
 package de.bluewhale.sabi.webclient.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import de.bluewhale.sabi.exception.BusinessException;
 import de.bluewhale.sabi.model.*;
 import de.bluewhale.sabi.webclient.CDIBeans.UserSession;
@@ -29,7 +30,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * JSF CDI-Bean controller for the coral stock entry form (add/edit).
@@ -44,6 +48,11 @@ import java.util.List;
 @Setter
 @Slf4j
 public class CoralStockEntryView implements Serializable {
+
+    /** Palette for the per-measurement-type growth history datasets (marine theme). */
+    private static final String[] CHART_COLORS = {
+            "#065f46", "#0369a1", "#b45309", "#7c3aed", "#be185d"
+    };
 
     @Autowired
     CoralStockService coralStockService;
@@ -66,6 +75,10 @@ public class CoralStockEntryView implements Serializable {
     private LocalDate newGrowthDate = LocalDate.now();
     private CoralGrowthType newGrowthType = CoralGrowthType.SIZE_CM;
     private BigDecimal newGrowthValue;
+    /** Table/chart display toggle (FR-041, previously in the standalone CoralGrowthHistoryView). */
+    private boolean chartMode = false;
+    /** Chart.js JSON config string for p:chart value attribute (PrimeFaces 16). */
+    private String chartJson = "{}";
 
     // --- Inline Polyp Condition History ---
     private List<CoralPolypConditionTo> polypHistory = new ArrayList<>();
@@ -129,6 +142,7 @@ public class CoralStockEntryView implements Serializable {
         if (coralId == null) return;
         try {
             growthHistory = coralStockService.getGrowthHistory(coralId, userSession.getSabiBackendToken());
+            buildChartJson();
         } catch (BusinessException e) {
             log.warn("Could not load growth history for coral {}", coralId, e);
         }
@@ -282,6 +296,7 @@ public class CoralStockEntryView implements Serializable {
         try {
             coralStockService.addGrowthRecord(coralId, rec, userSession.getSabiBackendToken());
             growthHistory = coralStockService.getGrowthHistory(coralId, userSession.getSabiBackendToken());
+            buildChartJson();
             newGrowthDate = LocalDate.now();
             newGrowthValue = null;
         } catch (BusinessException e) {
@@ -299,9 +314,71 @@ public class CoralStockEntryView implements Serializable {
             // Cannot use List.remove() directly because getGrowthHistory returns Arrays.asList()
             // which is a fixed-size list that does not support remove().
             growthHistory = coralStockService.getGrowthHistory(coralId, userSession.getSabiBackendToken());
+            buildChartJson();
         } catch (BusinessException e) {
             log.error("Failed to delete growth record {} for coral {}", rec.getId(), coralId, e);
             MessageUtil.error(null, "common.error.backend_unreachable.l", userSession.getLocale());
+        }
+    }
+
+    /** Toggles between table and chart display of the growth history (FR-041). */
+    public void toggleChartView() {
+        chartMode = !chartMode;
+        if (chartMode) buildChartJson();
+    }
+
+    /**
+     * Builds the Chart.js JSON config for the growth history line chart.
+     * One dataset per measurement type, shared date axis (ascending).
+     * Ported from the former standalone {@code CoralGrowthHistoryView} bean.
+     */
+    private void buildChartJson() {
+        try {
+            // Group by measurement type (preserving insertion order)
+            Map<String, List<CoralGrowthHistoryTo>> byType = growthHistory.stream()
+                    .collect(Collectors.groupingBy(r -> r.getMeasurementType().name(),
+                            LinkedHashMap::new, Collectors.toList()));
+
+            // Labels: all distinct dates sorted ascending
+            List<String> labels = growthHistory.stream()
+                    .map(r -> r.getMeasuredOn().toString())
+                    .distinct()
+                    .sorted()
+                    .collect(Collectors.toList());
+
+            List<Map<String, Object>> datasets = new ArrayList<>();
+            int colorIdx = 0;
+            for (Map.Entry<String, List<CoralGrowthHistoryTo>> entry : byType.entrySet()) {
+                String color = CHART_COLORS[colorIdx++ % CHART_COLORS.length];
+                Map<String, BigDecimal> dateToVal = new LinkedHashMap<>();
+                for (CoralGrowthHistoryTo r : entry.getValue()) {
+                    dateToVal.put(r.getMeasuredOn().toString(), r.getMeasurementValue());
+                }
+                List<Object> values = new ArrayList<>();
+                for (String lbl : labels) {
+                    values.add(dateToVal.getOrDefault(lbl, null));
+                }
+                Map<String, Object> ds = new LinkedHashMap<>();
+                ds.put("label", entry.getKey());
+                ds.put("data", values);
+                ds.put("borderColor", color);
+                ds.put("fill", false);
+                ds.put("tension", 0.3);
+                datasets.add(ds);
+            }
+
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("labels", labels);
+            data.put("datasets", datasets);
+
+            Map<String, Object> config = new LinkedHashMap<>();
+            config.put("type", "line");
+            config.put("data", data);
+
+            chartJson = new ObjectMapper().writeValueAsString(config);
+        } catch (Exception e) {
+            log.error("Failed to build chart JSON for coral growth history", e);
+            chartJson = "{}";
         }
     }
 

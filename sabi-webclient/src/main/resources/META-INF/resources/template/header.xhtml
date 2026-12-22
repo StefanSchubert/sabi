@@ -35,7 +35,7 @@
                 <p:menuitem value="#{msg['menu.fishStockView.l']}" outcome="/secured/fishStockView" icon="pi pi-tag"/>
                 <p:menuitem value="#{msg['coralstock.tab.label']}" outcome="/secured/coralStockView" icon="pi pi-tag"/>
                 <p:menuitem value="#{msg['invertebratestock.tab.label']}" outcome="/secured/invertebrateStockView" icon="pi pi-tag"/>
-                <p:separator rendered="#{userSession.admin}"/>
+                <p:divider rendered="#{userSession.admin}"/>
                 <p:menuitem rendered="#{userSession.admin}"
                             value="#{msg['menu.catalogueAdmin.l']}"
                             outcome="/secured/admin/catalogueDashboard"
@@ -43,7 +43,7 @@
                 <p:menuitem value="#{msg['menu.plagueView.l']}"      outcome="/secured/plagueView"      icon="pi pi-exclamation-triangle"/>
                 <p:menuitem value="#{msg['menu.statistics.l']}"  outcome="/secured/projectStats" icon="pi pi-chart-bar"/>
                 <p:menuitem value="#{msg['menu.feedback.l']}"    outcome="/secured/feedback"    icon="pi pi-comment"/>
-                <p:separator/>
+                <p:divider/>
                 <p:menuitem value="Logout" action="#{menuView.logout}" icon="pi pi-sign-out"/>
             </p:menuButton>
         </h:form>

@@ -27,7 +27,7 @@
  *  A) Vollzyklus: Passkey registrieren → Logout → Passkey-Login → Erfolg
  *  B) Falsche Signatur (CD Override) → lokaler Fehlermeldung, kein Login
  *  C) Kein WebAuthn-Support im Browser → lokaler Fehlermeldung
- *  D) E-Mail fehlt beim Passkey-Login → lokaler Fehlermeldung
+ *  D) Email-less-Login (keine E-Mail eingegeben) → Account via Credential-ID
  *  E) Login ohne passendes Credential im Browser (anderes Gerät/Device) →
  *     Abget "abgeword"
  *
@@ -54,7 +54,6 @@ const RE = {
   verificationFailed: /Passkey-Prüfung fehlgeschlagen|Passkey verification failed/,
   notRegistered: /kein Passkey hinterlegt|No passkey is registered/i,
   noSupport: /unterstützt keine Passkeys|does not support passkeys/i,
-  missingUser: /trage zuerst deine E-Mail-Adresse|enter your email address/i,
   cancelled: /abgebrochen|cancelled/i,
 };
 
@@ -328,18 +327,41 @@ test.describe('Passkey (WebAuthn)', () => {
     await page.screenshot({ path: '/tmp/passkey_c_no_support.png' });
   });
 
-  test('D: E-Mail fehlt beim Passkey-Login → Fehlermeldung', async ({ page }) => {
-    await page.goto('/login.xhtml');
+  test('D: Email-less-Login (keine E-Mail eingegeben) → Account via Credential-ID', async ({
+    page,
+    context,
+  }) => {
+    // Registered passkey on the virtual authenticator (resident credential): the platform
+    // prompt selects it automatically and the backend resolves the account from the
+    // returned credentialId — no email is entered anywhere.
+    const auth = await createVirtualAuthenticator(context, page);
 
-    const passkeyButton = page.locator('#passkeyLoginButton');
-    await expect(passkeyButton).toBeVisible();
-    // Intentionally no username entered
-    await passkeyButton.click();
+    try {
+      // Setup: registered passkey (idempotent start state)
+      await ensureNoPasskey(page);
+      await registerPasskeyViaProfile(page);
+      await logout(page);
 
-    const status = page.locator('#passkeyLoginStatus');
-    await expect(status).toBeVisible({ timeout: 10_000 });
-    await expect(status).toContainText(RE.missingUser, { timeout: 10_000 });
-    await page.screenshot({ path: '/tmp/passkey_d_missing_user.png' });
+      await page.goto('/login.xhtml');
+      // Intentionally no username/email entered — that is the point of this test.
+      const passkeyButton = page.locator('#passkeyLoginButton');
+      await expect(passkeyButton).toBeVisible();
+      await passkeyButton.click();
+
+      // Email-less passkey login completes the session → redirect to user portal
+      await page.waitForURL(/userportal\.xhtml/, { timeout: 20_000 });
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: '/tmp/passkey_d_emailless_login.png' });
+
+      // Cleanup for the next run
+      await gotoProfile(page);
+      const removeButton = page.locator('#passkeyRemoveButton');
+      await expect(removeButton).toBeVisible();
+      const dialogMessage = await clickAcceptingConfirm(page, removeButton);
+      expect(dialogMessage).toMatch(/Passkey/i);
+    } finally {
+      await auth.dispose();
+    }
   });
 
   test('E: Login ohne Credential im Browser → Abbruch-Hinweis', async ({

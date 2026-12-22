@@ -65,7 +65,7 @@ services:
       - "3306:3306"
 # To check what emails will be send and for being able to test the registration workflow
   fakeSMTP:
-    image: gessnerfl/fake-smtp-server:2.5.0
+    image: gessnerfl/fake-smtp-server:2.6.0
     environment:
       - server.port=5080
       - fakesmtp.port=2525

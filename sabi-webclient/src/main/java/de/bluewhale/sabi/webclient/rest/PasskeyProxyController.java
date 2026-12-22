@@ -87,8 +87,9 @@ public class PasskeyProxyController {
     // ------------------------------------------------------------------ login (public)
 
     /**
-     * Proxies the assertion-options request. Public — the user is not logged in yet,
-     * the identity comes from the email entered in the login form.
+     * Proxies the assertion-options request. Public — the user is not logged in yet.
+     * The email/username from the login form is optional: an empty value triggers the
+     * email-less flow, where the backend resolves the account from the credential id.
      */
     @PostMapping(value = "/login/options", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)

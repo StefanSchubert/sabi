@@ -24,4 +24,11 @@ public interface WebAuthnCredentialRepository extends JpaRepository<WebAuthnCred
      */
     Optional<WebAuthnCredentialEntity> findByUser(@NotNull UserEntity pUser);
 
+    /**
+     * Returns the passkey with the given WebAuthn credential id (global 1:1 — a
+     * credential belongs to exactly one user). Basis for the email-less login flow,
+     * where the account is resolved from the credential id returned by the browser.
+     */
+    Optional<WebAuthnCredentialEntity> findByCredentialId(@NotNull byte[] pCredentialId);
+
 }
