@@ -534,6 +534,9 @@ Lokal: in ~/.zshrc exportieren (DEPENDENCY_CHECK_DATA_DIRECTORY point it to a lo
                             <!-- OSS Index Analyzer deaktiviert: Auth-Probleme bei SSO-Registrierung,
                                  NVD ist die primäre CVE-Datenquelle und ausreichend -->
                             <ossindexAnalyzerEnabled>false</ossindexAnalyzerEnabled>
+                            <!-- Dokumentierte Accepted Risks (CVE-2026-144292 / swagger-ui),
+                                 Begründung und Review-Plan in der Datei selbst -->
+                            <suppressionFiles>${project.basedir}/owasp-suppressions.xml</suppressionFiles>
                             <!-- Build nur bei hoher CVSS abbrechen -->
                             <failBuildOnCVSS>7</failBuildOnCVSS>
                         </configuration>
