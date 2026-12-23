@@ -1,6 +1,7 @@
 .idea/
 **/*.iml
 /.DS_Store
+*.DS_Store
 /src/
 *.jar
 /dropDDL_ddlGeneration.jdbc
