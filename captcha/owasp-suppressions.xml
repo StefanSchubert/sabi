@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OWASP dependency-check-maven: Suppressionen (Accepted Risks)
+
+  CVE-2026-144292: DOMPurify < 3.5.0 (CVSS 10.0), eingebettet im Webjar
+  swagger-ui 5.36.0 (pkg:javascript/DOMPurify@3.4.17 in swagger-ui-bundle.js
+  und swagger-ui-es-bundle.js), transitiv via
+  org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0.
+
+  Warum suppressed (Stand 2026-12-23):
+  - Upstream blockiert: springdoc-openapi v3.3.0 (Release 2026-12-12, damals
+    letztes Release) bundelt weiterhin swagger-ui 5.36.0 mit DOMPurify 3.4.17.
+    Das neuere swagger-ui-Release (v5.36.0, 2026-11-23) ist älter als die
+    CVE-Publikation (2026-12-03). Es existiert kein Upstream-Fix.
+  - Re-Check 2026-12-23: springdoc v3.3.1 (Release 2026-12-23) bundelt nach
+    Parent-POM-Prüfung (org.springdoc:springdoc-openapi:3.3.1 auf Central)
+    weiterhin swagger-ui 5.36.0; auf Central existiert kein neuerer Webjar
+    (latest 5.36.0, Metadata lastUpdated 2026-11-23). CVE bleibt offen,
+    Suppression wird beibehalten.
+  - Erreichbarkeit Produktion: Der captcha-Service läuft nur intern
+    (blackpearl4u:8081, nginx proxed /captcha nicht nach außen, Port 8081
+    ist öffentlich nicht erreichbar). Die reale Angriffsfläche ist daher
+    minimal.
+
+  Review-Plan: Wenn springdoc ein Release veröffentlicht, das einen swagger-ui
+  mit DOMPurify >= 3.5.x bundelt: springdoc.openapiv2.version in captcha/pom.xml
+  bumpen und diese Suppression löschen. Bis dahin: alle 3 Monate neu prüfen.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.4.xsd">
+    <suppress until="2027-03-22">
+        <!-- Finding wird dependency-check 13 dem eingebetteten JS-Purl zuordnet
+             (verifiziert per lokalem Lauf 2026-12-22). Falls sich die
+             Zuschreibung in einem Plugin-Update verlagert, scheitert der Check
+             wieder laut - beabsichtigt. -->
+        <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
+        <cve>CVE-2026-144292</cve>
+    </suppress>
+</suppressions>

@@ -113,6 +113,32 @@ a:hover { color: var(--sabi-accent); text-decoration: underline; }
 }
 
 /* =====================================================================
+    Header – Main Menu Dropdown (p:menuButton)
+
+    PrimeFaces appends the panel to <body> (not inside #header), giving it a fixed 12.5em width (.ui-menu),
+    which makes long German compound words ("Messdatenerfassung",
+    "Katalog-Verwaltung") wrap onto two lines. The extra rows stretch the
+    list so far down that on a small iPhone screen the last entry
+    ("Logout") falls out of the viewport.
+
+    Fix: let the panel size to its content (width:auto; min-width keeps
+    short-label languages from looking too narrow), never let it overflow
+    the viewport (max-width), and cap its height with vertical scroll so
+    every entry – especially Logout – stays reachable on short screens.
+    ===================================================================== */
+    .ui-menu.ui-menu-dynamic {
+    width: auto;
+    min-width: 15rem;
+    max-width: calc(100vw - 24px);
+    /* Fallback for browsers without svh units (iOS < 15.4), then the exact
+       small-viewport value for Safari's dynamic toolbar. 9rem ≈ header height. */
+    max-height: calc(100vh - 9rem);
+    max-height: calc(100svh - 9rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* =====================================================================
    Footer Links
    ===================================================================== */
 #footer a,

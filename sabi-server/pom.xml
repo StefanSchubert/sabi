@@ -64,7 +64,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <sabi.boundary.version>1.2.20</sabi.boundary.version>
-        <springdoc.openapiv2.version>3.3.0</springdoc.openapiv2.version>
+        <springdoc.openapiv2.version>3.3.1</springdoc.openapiv2.version>
         <versions.maven.plugin.version>2.26.0</versions.maven.plugin.version>
         <!-- Because CVE announced after SpringBoot 4.1.1 was assembled. Nail tomcat patchlevel version
      revise this entry after upgrading spring boots patchlevel -->
@@ -534,6 +534,9 @@ Lokal: in ~/.zshrc exportieren (DEPENDENCY_CHECK_DATA_DIRECTORY point it to a lo
                             <!-- OSS Index Analyzer deaktiviert: Auth-Probleme bei SSO-Registrierung,
                                  NVD ist die primäre CVE-Datenquelle und ausreichend -->
                             <ossindexAnalyzerEnabled>false</ossindexAnalyzerEnabled>
+                            <!-- Dokumentierte Accepted Risks (CVE-2026-144292 / swagger-ui),
+                                 Begründung und Review-Plan in der Datei selbst -->
+                            <suppressionFiles>${project.basedir}/owasp-suppressions.xml</suppressionFiles>
                             <!-- Build nur bei hoher CVSS abbrechen -->
                             <failBuildOnCVSS>7</failBuildOnCVSS>
                         </configuration>

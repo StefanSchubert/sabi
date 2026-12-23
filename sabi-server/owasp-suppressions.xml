@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OWASP dependency-check-maven: Suppressionen (Accepted Risks)
+
+  ============================================================================
+  [1] CVE-2026-144292: DOMPurify < 3.5.0 (CVSS 10.0) - Swagger UI
+  ============================================================================
+  Eingebettet im Webjar swagger-ui 5.36.0 (pkg:javascript/DOMPurify@3.4.17 in
+  swagger-ui-bundle.js und swagger-ui-es-bundle.js), transitiv via
+  org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0.
+
+  Warum suppressed (Stand 2026-12-23):
+  - Upstream blockiert: springdoc-openapi v3.3.0 (Release 2026-12-12, damals
+    letztes Release) bundelt weiterhin swagger-ui 5.36.0 mit DOMPurify 3.4.17.
+    Das neuere swagger-ui-Release (v5.36.0, 2026-11-23) ist älter als die
+    CVE-Publikation (2026-12-03). Es existiert kein Upstream-Fix.
+  - Re-Check 2026-12-23: springdoc v3.3.1 (Release 2026-12-23) bundelt nach
+    Parent-POM-Prüfung (org.springdoc:springdoc-openapi:3.3.1 auf Central)
+    weiterhin swagger-ui 5.36.0; auf Central existiert kein neuerer Webjar
+    (latest 5.36.0, Metadata lastUpdated 2026-11-23). CVE bleibt offen,
+    Suppression wird beibehalten.
+  - Erreichbarkeit Produktion: Swagger UI ist im Prod-Profil deaktiviert
+    (application-prod.yml: springdoc.swagger-ui.enabled=false und
+    api-docs.enabled=false) und wird von außen gar nicht ausgeliefert.
+
+  Review-Plan [1]: Wenn springdoc ein Release veröffentlicht, das einen
+  swagger-ui mit DOMPurify >= 3.5.x bundelt: springdoc.openapiv2.version in
+  sabi-server/pom.xml bumpen und diese Suppression löschen. Bis dahin: alle
+  3 Monate neu prüfen.
+
+  ============================================================================
+  [2] CVE-2026-54512 .. CVE-2026-54518: jackson-databind in hazelcast 5.7.0
+  ============================================================================
+  hazelcast-5.7.0.jar (offizielles Central-Artefakt, sha1 ff3b468e...,
+  2223 eingebettete jackson-Classes) bundelt als shaded Copy:
+  - com.fasterxml.jackson.core:jackson-databind 2.21.2 (Fix ab 2.21.4)
+  - tools.jackson.core:jackson-databind 3.1.2 (Fix ab 3.1.4)
+  dependency-check liest die Versionen aus den eingebetteten
+  META-INF/maven/**/pom.xml-Dateien und ordnet die CVEs dem hazelcast-Jar zu.
+
+  Warum suppressed (Stand 2026-12-23):
+  - Upstream blockiert: hazelcast 5.7.0 ist die letzte Version auf Maven
+    Central (Metadata geprüft 2026-12-22); kein Release bundelt das
+    gepatchte jackson. Das jackson auf der Classpath selbst ist gepatcht
+    (2.21.8 / 3.1.8) - betroffen ist nur die interne hazelcast-Copy.
+  - Angriffsfläche minimal: Hazelcast läuft nur als lokaler Single-Node IMDG
+    für Spring Caching (password-forgot tokens, TTL 10 min); Cluster-Join nur
+    via tcpip localhost, Multicast deaktiviert; Ports 5701-5710 werden nicht
+    nach außen exponiert.
+
+  Review-Plan [2]: Wenn Hazelcast ein Release veröffentlicht, das jackson
+  >= 2.21.4 / >= 3.1.4 bundelt: hazelcast-Version bumpen und diese
+  Suppression löschen. Bis dahin: alle 3 Monate neu prüfen.
+  Erreichbarkeit verifiziert (2026-12-23): FritzBox forwardet nur 80/443/444;
+  Port 5701 ist nicht nach außen freigegeben, und es existiert keine
+  öffentliche IPv4 (Anbindung ausschließlich via IPv6). Der einzige mögliche
+  externe Weg wäre das globale IPv6 der Box; die FritzBox-IPv6-Firewall
+  (eingebaut in Fritz!OS, ohne eigenen Schalter) lässt eingehende
+  Verbindungen nur über explizite Portfreigaben zu, und 5701 ist nicht
+  freigegeben. Der Cluster ist code-seitig ohnehin auf tcpip-localhost
+  beschränkt.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.4.xsd">
+    <!-- [1] Finding wird dependency-check 13 dem eingebetteten JS-Purl zuordnet
+         (verifiziert per lokalem Lauf 2026-12-22 in captcha und sabi-server).
+         Falls sich die Zuschreibung in einem Plugin-Update verlagert,
+         scheitert der Check wieder laut - beabsichtigt. -->
+    <suppress until="2027-03-22">
+        <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
+        <cve>CVE-2026-144292</cve>
+    </suppress>
+
+    <!-- [2a] shaded jackson-databind 2.21.2 in hazelcast-5.7.0.jar;
+         exakte Versions-Pin: die Regel wird automatisch obsolet, sobald
+         hazelcast eine andere jackson-Version bundelt -->
+    <suppress until="2027-03-22">
+        <packageUrl regex="true">^pkg:maven/com\.fasterxml\.jackson\.core/jackson-databind@2\.21\.2$</packageUrl>
+        <cve>CVE-2026-54512</cve>
+        <cve>CVE-2026-54513</cve>
+        <cve>CVE-2026-54514</cve>
+        <cve>CVE-2026-54515</cve>
+        <cve>CVE-2026-54516</cve>
+        <cve>CVE-2026-54517</cve>
+        <cve>CVE-2026-54518</cve>
+    </suppress>
+
+    <!-- [2b] shaded jackson-databind 3.1.2 in hazelcast-5.7.0.jar -->
+    <suppress until="2027-03-22">
+        <packageUrl regex="true">^pkg:maven/tools\.jackson\.core/jackson-databind@3\.1\.2$</packageUrl>
+        <cve>CVE-2026-54512</cve>
+        <cve>CVE-2026-54513</cve>
+        <cve>CVE-2026-54514</cve>
+        <cve>CVE-2026-54515</cve>
+        <cve>CVE-2026-54516</cve>
+        <cve>CVE-2026-54517</cve>
+        <cve>CVE-2026-54518</cve>
+    </suppress>
+</suppressions>
