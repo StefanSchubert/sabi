@@ -10,7 +10,6 @@ import de.bluewhale.sabi.exception.Message;
 import de.bluewhale.sabi.model.FishCatalogueEntryTo;
 import de.bluewhale.sabi.model.FishCatalogueStatus;
 import de.bluewhale.sabi.model.ResultTo;
-import de.bluewhale.sabi.security.TokenAuthenticationService;
 import de.bluewhale.sabi.services.FishCatalogueMessageCodes;
 import de.bluewhale.sabi.services.FishCatalogueService;
 import de.bluewhale.sabi.util.RestHelper;
@@ -57,7 +56,7 @@ public class FishCatalogueAdminControllerTest extends CommonTestController {
 
     private HttpHeaders headerFor(String email) {
         boolean isAdmin = ADMIN_USER.equalsIgnoreCase(email);
-        String token = TokenAuthenticationService.createAuthorizationTokenFor(email, isAdmin);
+        String token = tokenAuthService.createAuthorizationTokenFor(email, isAdmin);
         return RestHelper.prepareAuthedHttpHeader(token);
     }
 

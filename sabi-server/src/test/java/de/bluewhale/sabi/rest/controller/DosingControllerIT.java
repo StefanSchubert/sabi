@@ -15,7 +15,6 @@ import de.bluewhale.sabi.persistence.model.UserEntity;
 import de.bluewhale.sabi.persistence.repositories.AquariumRepository;
 import de.bluewhale.sabi.persistence.repositories.DosingRepository;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
-import de.bluewhale.sabi.security.TokenAuthenticationService;
 import de.bluewhale.sabi.util.RestHelper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -218,7 +217,7 @@ class DosingControllerIT extends CommonTestController {
     }
 
     private HttpHeaders headers() {
-        return RestHelper.prepareAuthedHttpHeader(TokenAuthenticationService.createAuthorizationTokenFor(OWNER_EMAIL));
+        return RestHelper.prepareAuthedHttpHeader(tokenAuthService.createAuthorizationTokenFor(OWNER_EMAIL));
     }
 
     private DosingTo validManualDosing() {

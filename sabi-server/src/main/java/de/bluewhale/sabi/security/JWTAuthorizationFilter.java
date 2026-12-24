@@ -14,11 +14,13 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static de.bluewhale.sabi.api.HttpHeader.AUTH_TOKEN;
 import static de.bluewhale.sabi.api.HttpHeader.TOKEN_PREFIX;
@@ -33,18 +35,13 @@ import static de.bluewhale.sabi.api.HttpHeader.TOKEN_PREFIX;
  */
 public class JWTAuthorizationFilter extends BasicAuthenticationFilter {
 
-    public JWTAuthorizationFilter(AuthenticationManager authenticationManager) {
-        super(authenticationManager);
-    }
+    /** Issues renewed tokens after each successful verification (TTL renewal, see below). */
+    private final TokenAuthenticationService tokenAuthService;
 
-    /**
-     * @deprecated The {@code adminUsersProperty} parameter is no longer used.
-     *             The ADMIN role is now embedded in the JWT claim by {@link JWTLoginFilter} at login time.
-     *             Use {@link #JWTAuthorizationFilter(AuthenticationManager)} instead.
-     */
-    @Deprecated
-    public JWTAuthorizationFilter(AuthenticationManager authenticationManager, String adminUsersProperty) {
+    public JWTAuthorizationFilter(AuthenticationManager authenticationManager,
+                                  TokenAuthenticationService tokenAuthService) {
         super(authenticationManager);
+        this.tokenAuthService = tokenAuthService;
     }
 
     @Override
@@ -58,23 +55,19 @@ public class JWTAuthorizationFilter extends BasicAuthenticationFilter {
             return;
         }
 
-        UsernamePasswordAuthenticationToken authentication;
-        try {
-            authentication = getAuthentication(req);
-        } catch (Exception e) {
-            authentication = null;
-        }
+        Optional<Jwt> jwt = tokenAuthService.decode(token);
 
-        if (authentication != null) {
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+        if (jwt.isPresent()) {
+            String userID = jwt.get().getSubject();
+            boolean isAdmin = TokenAuthenticationService.hasAdminRole(jwt.get());
+
+            SecurityContextHolder.getContext().setAuthentication(buildAuthentication(userID, isAdmin));
+
             // NOTICE we also generate a new Token to renew tokens TTL.
             // This is necessary to extend the "backend-session" if users-client session continues.
             // it's in the responsibility of the client to continue with the renewed token (the old token will be still
             // valid until its TTL expired - for the cases where the client missed the cycle due to network problems.)
-            String userID = (String) authentication.getPrincipal();
-            boolean isAdmin = authentication.getAuthorities().stream()
-                    .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
-            TokenAuthenticationService.addAuthentication(res, userID, isAdmin);
+            tokenAuthService.addAuthentication(res, userID, isAdmin);
             chain.doFilter(req, res);
         } else {
             // don't continue the chain
@@ -83,22 +76,12 @@ public class JWTAuthorizationFilter extends BasicAuthenticationFilter {
         }
     }
 
-    private UsernamePasswordAuthenticationToken getAuthentication(HttpServletRequest request) {
-        String token = request.getHeader(AUTH_TOKEN);
-        if (token != null) {
-            // parse the token.
-            String user = TokenAuthenticationService.extractUserFromToken(token);
-
-            if (user != null) {
-                List<GrantedAuthority> authorities = new ArrayList<>();
-                // Grant ROLE_ADMIN based on the roles claim embedded in the JWT (T062 — 002-fish-stock-catalogue)
-                if (TokenAuthenticationService.extractAdminFromToken(token)) {
-                    authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
-                }
-                return new UsernamePasswordAuthenticationToken(user, null, authorities);
-            }
-            return null;
+    private UsernamePasswordAuthenticationToken buildAuthentication(String userID, boolean isAdmin) {
+        List<GrantedAuthority> authorities = new ArrayList<>();
+        if (isAdmin) {
+            // Grant ROLE_ADMIN based on the roles claim embedded in the JWT (T062 — 002-fish-stock-catalogue)
+            authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
         }
-        return null;
+        return new UsernamePasswordAuthenticationToken(userID, null, authorities);
     }
 }

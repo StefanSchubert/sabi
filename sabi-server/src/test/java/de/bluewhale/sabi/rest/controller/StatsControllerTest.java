@@ -12,7 +12,6 @@ import de.bluewhale.sabi.model.UserTo;
 import de.bluewhale.sabi.persistence.model.UserEntity;
 import de.bluewhale.sabi.persistence.repositories.MeasurementRepository;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
-import de.bluewhale.sabi.security.TokenAuthenticationService;
 import de.bluewhale.sabi.util.RestHelper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -56,8 +55,6 @@ public class StatsControllerTest extends CommonTestController {
 	@Autowired
 	JsonMapper objectMapper;  // json mapper
 
-	@Autowired
-	private TokenAuthenticationService encryptionService;
 
 // -------------------------- OTHER METHODS --------------------------
 
@@ -74,7 +71,7 @@ public class StatsControllerTest extends CommonTestController {
 		given(this.measurementRepository.count()).willReturn(1L);
 
 		// and we need a valid authentication token for our mocked user
-		String authToken = TokenAuthenticationService.createAuthorizationTokenFor(MOCKED_USER);
+		String authToken = tokenAuthService.createAuthorizationTokenFor(MOCKED_USER);
 
 		// when this authorized user requests the unit list
 		HttpHeaders authedHeader = RestHelper.prepareAuthedHttpHeader(authToken);

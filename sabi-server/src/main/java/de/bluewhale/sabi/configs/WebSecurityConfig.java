@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import de.bluewhale.sabi.security.JWTAuthorizationFilter;
 import de.bluewhale.sabi.security.JWTLoginFilter;
 import de.bluewhale.sabi.security.SabiDoorKeeper;
+import de.bluewhale.sabi.security.TokenAuthenticationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -42,7 +43,7 @@ public class WebSecurityConfig {
     private String adminUsers;
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, TokenAuthenticationService tokenAuthService) throws Exception {
 
         http
                 // ...existing code...
@@ -57,6 +58,10 @@ public class WebSecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/.well-known/security.txt").permitAll()
                         // Allow Monitoring Endpoint
                         .requestMatchers(HttpMethod.GET, "/actuator/**").permitAll()
+                        // The container's /error dispatch (sendError forward) executes as ANONYMOUS.
+                        // It must not hit the FR-050 401 entry point — otherwise a legitimate
+                        // AccessDenied (403) response gets rewritten to 401 for the client.
+                        .requestMatchers("/error").permitAll()
                         // Allow OAS3 api-doc access
                         .requestMatchers("/v3/api-docs/**").permitAll()
                         .requestMatchers("/swagger-ui/**").permitAll()
@@ -98,10 +103,10 @@ public class WebSecurityConfig {
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 }))
                 // ...existing code...
-                .addFilterBefore(new JWTLoginFilter(Endpoint.LOGIN.getPath(), sabiAuthenticationProvider, adminUsers),
+                .addFilterBefore(new JWTLoginFilter(Endpoint.LOGIN.getPath(), sabiAuthenticationProvider, adminUsers, tokenAuthService),
                         UsernamePasswordAuthenticationFilter.class)
                 // And filter other requests to check the presence of a valid JWT in header
-                .addFilter(new JWTAuthorizationFilter(sabiAuthenticationProvider, adminUsers))
+                .addFilter(new JWTAuthorizationFilter(sabiAuthenticationProvider, tokenAuthService))
                 .authenticationProvider(sabiAuthenticationProvider);
 
         return http.build();

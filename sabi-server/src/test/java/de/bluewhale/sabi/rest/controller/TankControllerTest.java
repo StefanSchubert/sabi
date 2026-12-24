@@ -15,7 +15,6 @@ import de.bluewhale.sabi.persistence.model.AquariumEntity;
 import de.bluewhale.sabi.persistence.model.UserEntity;
 import de.bluewhale.sabi.persistence.repositories.AquariumRepository;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
-import de.bluewhale.sabi.security.TokenAuthenticationService;
 import de.bluewhale.sabi.util.RestHelper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -92,7 +91,7 @@ public class TankControllerTest extends CommonTestController {
 		given(this.aquariumRepository.findAllByUser_IdIsAndActiveIs(userTo.getId(), true)).willReturn(testAquariumEntities);
 
 		// and we need a valid authentication token for our mocked user
-		String authToken = TokenAuthenticationService.createAuthorizationTokenFor(MOCKED_USER);
+		String authToken = tokenAuthService.createAuthorizationTokenFor(MOCKED_USER);
 
 		// when this authorized user requests his aquarium list
 		HttpHeaders authedHeader = RestHelper.prepareAuthedHttpHeader(authToken);
@@ -147,7 +146,7 @@ public class TankControllerTest extends CommonTestController {
 		given(this.aquariumRepository.getAquariumEntityByIdAndUser_IdIs(aquariumTo.getId(), userTo.getId())).willReturn(aquariumEntity);
 
 		// and we need a valid authentication token for our mocked user
-		String authToken = TokenAuthenticationService.createAuthorizationTokenFor(MOCKED_USER);
+		String authToken = tokenAuthService.createAuthorizationTokenFor(MOCKED_USER);
 
 		// when this authorized user requests his aquarium list
 		HttpHeaders authedHeader = RestHelper.prepareAuthedHttpHeader(authToken);
@@ -185,7 +184,7 @@ public class TankControllerTest extends CommonTestController {
 		given(this.aquariumRepository.saveAndFlush(any())).willReturn(createdAquariumEntity);
 
 		// and we need a valid authentication token for our mocked user
-		String authToken = TokenAuthenticationService.createAuthorizationTokenFor(MOCKED_USER);
+		String authToken = tokenAuthService.createAuthorizationTokenFor(MOCKED_USER);
 
 		// when this authorized user requests to create a aquarium
 		HttpHeaders authedHttpHeader = RestHelper.prepareAuthedHttpHeader(authToken);
@@ -226,7 +225,7 @@ public class TankControllerTest extends CommonTestController {
 		given(this.aquariumRepository.getAquariumEntityByIdAndUser_IdIs(aquariumTo.getId(), userTo.getId())).willReturn(existingAquariumEntity);
 
 		// and we need a valid authentication token for our mocked user
-		String authToken = TokenAuthenticationService.createAuthorizationTokenFor(MOCKED_USER);
+		String authToken = tokenAuthService.createAuthorizationTokenFor(MOCKED_USER);
 
 		// when this authorized user requests to create a aquarium
 		HttpHeaders authedHttpHeader = RestHelper.prepareAuthedHttpHeader(authToken);
@@ -273,7 +272,7 @@ public class TankControllerTest extends CommonTestController {
 		given(aquariumRepository.saveAndFlush(any())).willReturn(updatedAquariumEntity);
 
 		// and we need a valid authentication token for our mocked user
-		String authToken = TokenAuthenticationService.createAuthorizationTokenFor(MOCKED_USER);
+		String authToken = tokenAuthService.createAuthorizationTokenFor(MOCKED_USER);
 
 		// when this authorized user requests to update an aquarium
 		HttpHeaders authedHttpHeader = RestHelper.prepareAuthedHttpHeader(authToken);

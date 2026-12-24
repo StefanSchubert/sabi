@@ -63,6 +63,10 @@ public class OidcAuthController {
     @Autowired
     private OidcProviderLinkRepository oidcProviderLinkRepository;
 
+    /** Issues the Sabi JWT after successful OIDC authentication. */
+    @Autowired
+    private TokenAuthenticationService tokenAuthService;
+
     /** Comma-separated list of admin emails — used to embed the ADMIN role in the issued JWT. */
     @Value("${sabi.admin.users:admin@sabi-project.net}")
     private String adminUsers;
@@ -156,7 +160,7 @@ public class OidcAuthController {
 
         // --- Step 7: Issue Sabi JWT ---
         boolean isAdmin = TokenAuthenticationService.isAdminEmail(sabiUser.getEmail(), adminUsers);
-        String sabiJwt = TokenAuthenticationService.createAuthorizationTokenFor(sabiUser.getEmail(), isAdmin);
+        String sabiJwt = tokenAuthService.createAuthorizationTokenFor(sabiUser.getEmail(), isAdmin);
 
         OidcLoginResponseTo response = new OidcLoginResponseTo();
         response.setToken(sabiJwt);

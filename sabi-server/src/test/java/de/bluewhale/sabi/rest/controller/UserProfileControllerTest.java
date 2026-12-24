@@ -5,10 +5,6 @@
 
 package de.bluewhale.sabi.rest.controller;
 
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.algorithms.Algorithm;
-import com.auth0.jwt.exceptions.TokenExpiredException;
-import com.auth0.jwt.interfaces.DecodedJWT;
 import tools.jackson.databind.json.JsonMapper;
 import de.bluewhale.sabi.api.Endpoint;
 import de.bluewhale.sabi.exception.CommonMessageCodes;
@@ -24,6 +20,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -32,9 +32,11 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.client.HttpClientErrorException;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Date;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
@@ -67,7 +69,9 @@ public class UserProfileControllerTest extends CommonTestController {
     }
 
     /**
-     * Tests userprofile Rest API in successful update case.
+     * Tests userprofile Rest API: a request without any token must be rejected
+     * with 401 Unauthorized (FR-050: missing and invalid tokens are both
+     * "authentication required" — see the entry point in WebSecurityConfig).
      *
      * @throws Exception
      */
@@ -96,8 +100,8 @@ public class UserProfileControllerTest extends CommonTestController {
             fail("Expected HttpClientErrorException$Forbidden to be thrown");
 
         } catch (HttpClientErrorException e) {
-            // then we should get a 403 as result.
-            assertThat("Spoofed access should produce a forbidden status.", e.getStatusCode().equals(HttpStatus.FORBIDDEN));
+            // then we should get a 401 as result (FR-050: missing token = authentication required).
+            assertThat("Unauthenticated access should produce an unauthorized status.", e.getStatusCode().equals(HttpStatus.UNAUTHORIZED));
         }
     }
 
@@ -116,7 +120,7 @@ public class UserProfileControllerTest extends CommonTestController {
         given(this.userService.updateProfile(userProfileTo, TestDataFactory.TESTUSER_EMAIL1)).willReturn(userProfileResultTo);
 
         // and we need a valid authentication token for our mocked user
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
         HttpHeaders httpHeaders = RestHelper.prepareAuthedHttpHeader(authToken);
 
         // when - sending an update request
@@ -135,26 +139,35 @@ public class UserProfileControllerTest extends CommonTestController {
     }
 
     /**
-     *  Test TTL on jwt Tokens. Expired tokens must not be accepted by the APIs verifier.
-     * @throws TokenExpiredException
+     * Test TTL on JWT tokens: expired tokens must be rejected, valid ones accepted.
      */
     @Test
-    public void testJWTTokenParsing() throws TokenExpiredException {
-        assertThrows(TokenExpiredException.class, () -> {
+    public void testJWTTokenParsing() {
+        // NOTE the secret must be at least 32 chars (Nimbus rejects shorter keys for MAC algorithms).
+        String testSecret = "unit-test-secret-with-256-bits-or-more!";
+        TokenAuthenticationService service = new TokenAuthenticationService(testSecret, "60");
 
-        Date expiresAt = new Date(System.currentTimeMillis() - 60 * 1000); // Past date
-        String jwt = JWT.create()
-                .withIssuer("SABI-server module")
-                .withExpiresAt(expiresAt)
-                .sign(Algorithm.HMAC512("secret"));
-
-        DecodedJWT decoded = JWT.decode(jwt);
-
-        DecodedJWT verified = JWT.require(Algorithm.HMAC512("secret"))
-                .withIssuer("SABI-server module")
+        // A properly signed token which expired an hour ago — must be rejected.
+        SecretKey macKey = new SecretKeySpec(testSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        JwtClaimsSet expiredClaims = JwtClaimsSet.builder()
+                .subject(TestDataFactory.TESTUSER_EMAIL1)
+                .issuer("SABI-server module")
+                .expiresAt(Instant.now().minusSeconds(3600))
+                .build();
+        // Spring Security 7: encode() returns a Jwt wrapper, the wire format is its token value.
+        String expiredToken = NimbusJwtEncoder.withSecretKey(macKey)
+                .algorithm(MacAlgorithm.HS256)
                 .build()
-                .verify(jwt);
-    });
+                .encode(JwtEncoderParameters.from(expiredClaims))
+                .getTokenValue();
+
+        assertFalse(service.decode(expiredToken).isPresent(),
+                "Expired token must be rejected by the decoder");
+
+        // A freshly issued token of the same service — must decode to its subject.
+        String validToken = service.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
+        assertTrue(service.decode(validToken).isPresent(), "Valid token must be accepted");
+        assertEquals(TestDataFactory.TESTUSER_EMAIL1, service.extractUserFromToken(validToken));
     }
 
     @Test // REST-API
@@ -170,7 +183,7 @@ public class UserProfileControllerTest extends CommonTestController {
         given(this.userService.updateProfile(updatedUserProfileTo, TestDataFactory.TESTUSER_EMAIL1)).willReturn(userProfileResultTo);
 
         // and we need a valid authentication token for our mocked user
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
         HttpHeaders httpHeaders = RestHelper.prepareAuthedHttpHeader(authToken);
 
         // when - sending an update request
@@ -208,7 +221,7 @@ public class UserProfileControllerTest extends CommonTestController {
         given(this.userService.getUserProfile(TestDataFactory.TESTUSER_EMAIL1)).willReturn(userProfileResultTo);
 
         // and we need a valid authentication token for our mocked user
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
         HttpHeaders authedHeader = RestHelper.prepareAuthedHttpHeader(authToken);
 
         // when - sending a retrieval request
@@ -232,7 +245,7 @@ public class UserProfileControllerTest extends CommonTestController {
         given(reefDataExportService.buildExportForUser(TestDataFactory.TESTUSER_EMAIL1))
                 .willReturn(exportTo);
 
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
         HttpHeaders authedHeader = RestHelper.prepareAuthedHttpHeader(authToken);
 
         // When
@@ -254,15 +267,15 @@ public class UserProfileControllerTest extends CommonTestController {
     }
 
     // -----------------------------------------------------------------------
-    // T020 — Unauthenticated GET /export returns HTTP 403
-    // Note: The JWTAuthorizationFilter only returns 401 when a token is present but invalid.
+    // T020 — Unauthenticated GET /export returns HTTP 401 (FR-050)
+    // Note: The JWTAuthorizationFilter only handles requests that carry a token.
     // When no token is sent at all, the filter passes the request through and Spring Security's
-    // AnonymousAuthenticationFilter + AuthorizationFilter enforce anyRequest().authenticated()
-    // which results in 403 Forbidden — consistent with testUnauthUserProfileUpdate().
+    // custom authentication entry point (FR-050, see WebSecurityConfig) answers 401 —
+    // consistent with testUnauthUserProfileUpdate().
     // -----------------------------------------------------------------------
 
     @Test
-    public void testUnauthenticatedExportReturnsForbidden() {
+    public void testUnauthenticatedExportReturnsUnauthorized() {
         // Given: no Authorization header
         HttpHeaders plainHeader = RestHelper.buildHttpHeader();
 
@@ -275,8 +288,8 @@ public class UserProfileControllerTest extends CommonTestController {
                     .toEntity(String.class);
         });
 
-        // Then: unauthenticated (anonymous) access results in 403 Forbidden
-        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        // Then: unauthenticated (anonymous) access results in 401 Unauthorized (FR-050)
+        assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
     }
 
     // -----------------------------------------------------------------------
@@ -289,7 +302,7 @@ public class UserProfileControllerTest extends CommonTestController {
         given(reefDataExportService.buildExportForUser(TestDataFactory.TESTUSER_EMAIL1))
                 .willReturn(exportTo);
 
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
         HttpHeaders authedHeader = RestHelper.prepareAuthedHttpHeader(authToken);
 
         ResponseEntity<String> response = restClient.get()
@@ -315,7 +328,7 @@ public class UserProfileControllerTest extends CommonTestController {
         given(reefDataExportService.buildExportForUser(TestDataFactory.TESTUSER_EMAIL1))
                 .willReturn(exportTo);
 
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
         HttpHeaders authedHeader = RestHelper.prepareAuthedHttpHeader(authToken);
 
         ResponseEntity<String> response = restClient.get()
@@ -353,7 +366,7 @@ public class UserProfileControllerTest extends CommonTestController {
         given(reefDataExportService.buildExportForUser(TestDataFactory.TESTUSER_EMAIL1))
                 .willReturn(exportTo);
 
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(TestDataFactory.TESTUSER_EMAIL1);
         HttpHeaders authedHeader = RestHelper.prepareAuthedHttpHeader(authToken);
 
         ResponseEntity<String> response = restClient.get()
