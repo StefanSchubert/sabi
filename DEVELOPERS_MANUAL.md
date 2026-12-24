@@ -284,6 +284,19 @@ Meaning pre-existing scripts in
 
 are immutable to you, you require to add a new one for any changes.
 
+##### TIMESTAMP Columns — no implicit defaults (incident 2026-12-22, see INCIDENT.md)
+
+Never declare a `TIMESTAMP` column without an explicit `DEFAULT`, and prefer `DATETIME` for
+business-date columns. On MariaDB 10.x (production) the server default
+`explicit_defaults_for_timestamp=0` silently turns the first `NOT NULL` TIMESTAMP column of a
+table into `DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`. Any raw batch `UPDATE`
+(e.g. a Flyway backfill) then rewrites those columns to `NOW()` on every touched row — JPA is
+bypassed, the audit columns stay untouched, and the damage only shows up later (this is how
+`measurement.measured_on` / `plague_record.observed_on` got overwritten on 2026-12-22).
+Note that dev (MariaDB 12.x) defaults to `explicit_defaults_for_timestamp=1` and does **not**
+reproduce the trap, so validate against the production schema via `SHOW CREATE TABLE` when in
+doubt. Migration `V1_10_0_2` converts the affected legacy columns to DATETIME.
+
 ##### Add the following profile to your maven settings.xml
 
 To ease the work with flyway you should add the following snippet to your maven profile or settings.xml:

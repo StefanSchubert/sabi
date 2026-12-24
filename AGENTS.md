@@ -603,6 +603,38 @@ updatable=false`). **Beide müssen beim Erzeugen neuer Kinder gesetzt werden.**
 
 ---
 
+## MariaDB TIMESTAMP Columns & Raw Batch Updates (MANDATORY)
+
+**Incident 2026-12-22 (see `INCIDENT.md`):** the V1_9_0_2 uuid backfill (`UPDATE ... SET
+uuid=... WHERE uuid IS NULL`) silently rewrote `measurement.measured_on` and
+`plague_record.observed_on` (plus `motd.publish_date`) to the migration timestamp on every
+legacy row. No app code and no intrusion were involved — a raw SQL write plus a hidden
+MariaDB default-behavior trap.
+
+**Mechanism:** with `explicit_defaults_for_timestamp=0` (the default on MariaDB 10.x, i.e.
+production), the first `TIMESTAMP` column of a table that is `NOT NULL` **without an explicit
+DEFAULT** silently becomes `DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`. Any raw
+batch `UPDATE` touching such a table (Flyway backfills, manual SQL) then stamps those columns
+with `NOW()` on every touched row — bypassing JPA, while `created_on`/`lastmod_on`/`optlock`
+stay untouched. The corruption is invisible to the application and leaves no audit trail.
+
+**Rules:**
+1. **Never define a `TIMESTAMP` column without an explicit DEFAULT in migrations.** Prefer
+   `DATETIME` for business-date columns (see `invertebrate_stock`, `coral_growth_history`) —
+   DATETIME has no implicit default/on-update semantics in any MariaDB version. Migration
+   `V1_10_0_2` converts the affected legacy columns to DATETIME.
+2. **Before writing any batch `UPDATE`/backfill migration**, audit the target tables' first
+   `TIMESTAMP` column for implicit or explicit `ON UPDATE CURRENT_TIMESTAMP` — via the
+   creating migration file and, when in doubt, `SHOW CREATE TABLE` against a 10.3-class
+   server.
+3. **Dev ≠ Prod here:** the dev database (MariaDB 12.x) defaults to
+   `explicit_defaults_for_timestamp=1`, so this trap does NOT reproduce in dev. Whenever a
+   schema-related behavior differs between dev and prod, compare
+   `SELECT @@explicit_defaults_for_timestamp;` first. (Upgrading the prod server alone does
+   NOT fix already-created tables — their definitions carry the attribute.)
+
+---
+
 ## Backend Security: Ownership Checks (MANDATORY)
 
 ### Principle: Every mutating operation MUST verify that the caller owns the affected record.
@@ -679,7 +711,7 @@ Optional<FishEntity> fish = fishRepository.findById(fishId);
 **ALWAYS** do this:
 ```java
 // ✅ SECURE: combined ID + user constraint
-Optional<TankFishStockEntity> fish = tankFishStockRepository.findByIdAndUserId(fishId, user.getId());
+Optional<FishEntity> fish = fishRepository.findByIdAndUserId(fishId, user.getId());
 ```
 
 **Controller response codes for failed ownership**:
