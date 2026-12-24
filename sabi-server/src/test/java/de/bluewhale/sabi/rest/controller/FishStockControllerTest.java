@@ -11,7 +11,6 @@ import de.bluewhale.sabi.exception.Message;
 import de.bluewhale.sabi.model.FishDepartureRecordTo;
 import de.bluewhale.sabi.model.FishStockEntryTo;
 import de.bluewhale.sabi.model.ResultTo;
-import de.bluewhale.sabi.security.TokenAuthenticationService;
 import de.bluewhale.sabi.services.FishStockMessageCodes;
 import de.bluewhale.sabi.services.FishStockService;
 import de.bluewhale.sabi.util.RestHelper;
@@ -62,7 +61,7 @@ public class FishStockControllerTest extends CommonTestController {
     // -------- Helpers --------
 
     private HttpHeaders authedHeader() {
-        String token = TokenAuthenticationService.createAuthorizationTokenFor(MOCKED_USER);
+        String token = tokenAuthService.createAuthorizationTokenFor(MOCKED_USER);
         return RestHelper.prepareAuthedHttpHeader(token);
     }
 

@@ -5,8 +5,10 @@
 
 package de.bluewhale.sabi.rest.controller;
 
+import de.bluewhale.sabi.security.TokenAuthenticationService;
 import de.bluewhale.sabi.util.TestDataFactory;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.web.client.RestClient;
@@ -24,6 +26,10 @@ public abstract class CommonTestController {
 	private int port;
 
 	protected RestClient restClient;
+
+	/** Shared token service bean — used to mint valid JWTs for the tests below. */
+	@Autowired
+	protected TokenAuthenticationService tokenAuthService;
 
 	@BeforeEach
 	public void initRestClient() {

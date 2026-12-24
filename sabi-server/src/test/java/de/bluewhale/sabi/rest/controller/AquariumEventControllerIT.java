@@ -17,7 +17,6 @@ import de.bluewhale.sabi.persistence.model.UserEntity;
 import de.bluewhale.sabi.persistence.repositories.AquariumEventRepository;
 import de.bluewhale.sabi.persistence.repositories.AquariumRepository;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
-import de.bluewhale.sabi.security.TokenAuthenticationService;
 import de.bluewhale.sabi.util.RestHelper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -111,7 +110,7 @@ public class AquariumEventControllerIT extends CommonTestController {
         given(aquariumRepository.getAquariumEntityByIdAndUser_IdIs(aquariumId, userA.getId())).willReturn(tankX);
         given(aquariumEventRepository.save(any())).willReturn(savedEntity);
 
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(USER_A_EMAIL);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(USER_A_EMAIL);
         HttpHeaders headers = RestHelper.prepareAuthedHttpHeader(authToken);
 
         AquariumEventTo eventTo = new AquariumEventTo();
@@ -150,7 +149,7 @@ public class AquariumEventControllerIT extends CommonTestController {
         // Ownership check fails: aquarium does not belong to user B
         given(aquariumRepository.getAquariumEntityByIdAndUser_IdIs(aquariumId, userB.getId())).willReturn(null);
 
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(USER_B_EMAIL);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(USER_B_EMAIL);
         HttpHeaders headers = RestHelper.prepareAuthedHttpHeader(authToken);
 
         AquariumEventTo eventTo = new AquariumEventTo();
@@ -195,7 +194,7 @@ public class AquariumEventControllerIT extends CommonTestController {
         given(aquariumEventRepository.save(any())).willThrow(
                 new ObjectOptimisticLockingFailureException(AquariumEventEntity.class, eventId));
 
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(USER_A_EMAIL);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(USER_A_EMAIL);
         HttpHeaders headers = RestHelper.prepareAuthedHttpHeader(authToken);
 
         AquariumEventTo update = new AquariumEventTo();

@@ -8,7 +8,6 @@ package de.bluewhale.sabi.rest.controller;
 
 import de.bluewhale.sabi.model.FishCatalogueSearchResultTo;
 import de.bluewhale.sabi.model.FishCatalogueStatus;
-import de.bluewhale.sabi.security.TokenAuthenticationService;
 import de.bluewhale.sabi.services.FishCatalogueService;
 import de.bluewhale.sabi.util.RestHelper;
 import org.junit.jupiter.api.Tag;
@@ -50,7 +49,7 @@ public class FishCatalogueControllerTest extends CommonTestController {
     JsonMapper objectMapper;
 
     private HttpHeaders authedHeader() {
-        String token = TokenAuthenticationService.createAuthorizationTokenFor(MOCKED_USER);
+        String token = tokenAuthService.createAuthorizationTokenFor(MOCKED_USER);
         return RestHelper.prepareAuthedHttpHeader(token);
     }
 

@@ -21,7 +21,6 @@ import de.bluewhale.sabi.persistence.repositories.LocalizedUnitRepository;
 import de.bluewhale.sabi.persistence.repositories.ParameterRepository;
 import de.bluewhale.sabi.persistence.repositories.UnitRepository;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
-import de.bluewhale.sabi.security.TokenAuthenticationService;
 import de.bluewhale.sabi.util.RestHelper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -106,7 +105,7 @@ public class UnitControllerTest extends CommonTestController {
 
 
         // and we need a valid authentication token for our mocked user
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(MOCKED_USER);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(MOCKED_USER);
 
         // when this authorized user requests the unit list
         HttpHeaders authedHttpHeader = RestHelper.prepareAuthedHttpHeader(authToken);
@@ -146,7 +145,7 @@ public class UnitControllerTest extends CommonTestController {
         given(this.parameterRepository.findByBelongingUnitIdEquals(testDataFactory.getTestUnitTo().getId())).willReturn(parameterEntity);
 
         // and we need a valid authentication token for our mocked user
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(MOCKED_USER);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(MOCKED_USER);
 
         // When this authorized user, requests detail parameter for a specific unit
 

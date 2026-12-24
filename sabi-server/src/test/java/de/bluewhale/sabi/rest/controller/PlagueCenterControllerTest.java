@@ -12,7 +12,6 @@ import de.bluewhale.sabi.model.PlagueStatusTo;
 import de.bluewhale.sabi.model.UserTo;
 import de.bluewhale.sabi.persistence.model.UserEntity;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
-import de.bluewhale.sabi.security.TokenAuthenticationService;
 import de.bluewhale.sabi.services.PlagueCenterService;
 import de.bluewhale.sabi.util.RestHelper;
 import org.junit.jupiter.api.Tag;
@@ -79,7 +78,7 @@ public class PlagueCenterControllerTest extends CommonTestController {
         given(this.plagueCenterService.listAllPlagueStatus("de")).willReturn(plagueStatusTos);
 
         // and we need a valid authentication token for our mocked user
-        String authToken = TokenAuthenticationService.createAuthorizationTokenFor(MOCKED_USER);
+        String authToken = tokenAuthService.createAuthorizationTokenFor(MOCKED_USER);
 
         // when this authorized user requests his aquarium list
         HttpHeaders authedHeader = RestHelper.prepareAuthedHttpHeader(authToken);

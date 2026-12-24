@@ -68,6 +68,10 @@ public class PasskeyAuthController {
     @Autowired
     private UserRepository userRepository;
 
+    /** Issues the Sabi JWT after successful passkey authentication. */
+    @Autowired
+    private TokenAuthenticationService tokenAuthService;
+
     /** Comma-separated list of admin emails — used to embed the ADMIN role in the issued JWT. */
     @Value("${sabi.admin.users:admin@sabi-project.net}")
     private String adminUsers;
@@ -103,7 +107,7 @@ public class PasskeyAuthController {
             UserEntity user = passkeyService.completeLogin(request);
 
             boolean isAdmin = TokenAuthenticationService.isAdminEmail(user.getEmail(), adminUsers);
-            String sabiJwt = TokenAuthenticationService.createAuthorizationTokenFor(user.getEmail(), isAdmin);
+            String sabiJwt = tokenAuthService.createAuthorizationTokenFor(user.getEmail(), isAdmin);
 
             PasskeyLoginResponseTo response = new PasskeyLoginResponseTo();
             response.setToken(sabiJwt);

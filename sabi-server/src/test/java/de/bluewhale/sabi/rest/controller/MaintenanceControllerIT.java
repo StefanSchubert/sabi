@@ -20,7 +20,6 @@ import de.bluewhale.sabi.persistence.repositories.AquariumRepository;
 import de.bluewhale.sabi.persistence.repositories.MaintenanceEventRepository;
 import de.bluewhale.sabi.persistence.repositories.TankMaintenanceProfileRepository;
 import de.bluewhale.sabi.persistence.repositories.UserRepository;
-import de.bluewhale.sabi.security.TokenAuthenticationService;
 import de.bluewhale.sabi.util.RestHelper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -541,7 +540,7 @@ class MaintenanceControllerIT extends CommonTestController {
     }
 
     private HttpHeaders headers() {
-        return RestHelper.prepareAuthedHttpHeader(TokenAuthenticationService.createAuthorizationTokenFor(OWNER_EMAIL));
+        return RestHelper.prepareAuthedHttpHeader(tokenAuthService.createAuthorizationTokenFor(OWNER_EMAIL));
     }
 
     private MaintenanceEventTo validWaterChange() {
