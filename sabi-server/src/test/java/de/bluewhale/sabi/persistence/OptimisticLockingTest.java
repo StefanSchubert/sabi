@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * behaviour.
  *
  * <p>Uses {@link AquariumEntity} as a representative of all {@code Auditable} subclasses
- * ({@code TankFishStockEntity}, {@code MeasurementEntity}, {@code FishEntity}, etc.).</p>
+ * ({@code TankFishStockEntity}, {@code MeasurementEntity}, etc.).</p>
  *
  * @author Stefan Schubert
  */

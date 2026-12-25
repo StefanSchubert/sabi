@@ -76,8 +76,6 @@ public class ReefDataExportServiceTest {
     @MockitoBean
     private PlagueRecordEntityRepository plagueRecordRepository;
     @MockitoBean
-    private FishRepository fishRepository;
-    @MockitoBean
     private TreatmentRepository treatmentRepository;
     @MockitoBean
     private LocalizedUnitRepository localizedUnitRepository;
@@ -253,7 +251,6 @@ public class ReefDataExportServiceTest {
 
         // Stub empty lists for other sub-data
         given(plagueRecordRepository.findByAquarium_Id(aquarium.getId())).willReturn(Collections.emptyList());
-        given(fishRepository.findFishEntitiesByAquariumId(aquarium.getId())).willReturn(Collections.emptyList());
         given(treatmentRepository.findTreatmentEntitiesByAquariumId(aquarium.getId())).willReturn(Collections.emptyList());
 
         // When
