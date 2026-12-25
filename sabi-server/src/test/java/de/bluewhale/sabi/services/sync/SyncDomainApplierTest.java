@@ -247,7 +247,7 @@ public class SyncDomainApplierTest implements TestContainerVersions {
         assertThat(aquariumRepository.findByUuid(TANK_UUID)).isEmpty();
         // Fish: physically removed (fish.aquarium_id is RESTRICT — soft-deleted rows would
         // block the physical tank delete; legacy removeTank has this latent bug).
-        assertThat(fishStockRepository.findByUuid(FISH_UUID)).isEmpty();
+        assertThat(fishStockRepository.findByUuidAndDeletedAtIsNull(FISH_UUID)).isEmpty();
         // Measurements: physically removed (FK RESTRICT on measurement.aquarium_id).
         assertThat(measurementRepository.findByUuid(MEASUREMENT_UUID)).isEmpty();
     }
@@ -263,7 +263,7 @@ public class SyncDomainApplierTest implements TestContainerVersions {
                 "{\"tankId\":\"" + TANK_UUID + "\",\"role\":\"Cleaner\","
                         + "\"inceptionDate\":\"2024-06-01\"}"));
 
-        TankFishStockEntity fish = fishStockRepository.findByUuid(FISH_UUID).orElse(null);
+        TankFishStockEntity fish = fishStockRepository.findByUuidAndDeletedAtIsNull(FISH_UUID).orElse(null);
         assertThat(fish).isNotNull();
         assertThat(fish.getAquariumId()).isEqualTo(tank.getId());
         assertThat(fish.getCommonName()).isEqualTo("Cleaner");
@@ -279,7 +279,7 @@ public class SyncDomainApplierTest implements TestContainerVersions {
         domainApplier.apply(user, item("k1", "fish_stock", SyncOp.CREATE, FISH_UUID, 0,
                 "{\"tankId\":\"" + TANK_UUID + "\"}"));
 
-        assertThat(fishStockRepository.findByUuid(FISH_UUID).orElseThrow().getCommonName())
+        assertThat(fishStockRepository.findByUuidAndDeletedAtIsNull(FISH_UUID).orElseThrow().getCommonName())
                 .isEqualTo("Unknown");
     }
 
@@ -292,7 +292,7 @@ public class SyncDomainApplierTest implements TestContainerVersions {
                         "{\"tankId\":\"" + UNKNOWN_TANK_UUID + "\",\"role\":\"Cleaner\"}")))
                 .doesNotThrowAnyException();
 
-        assertThat(fishStockRepository.findByUuid(FISH_UUID)).isEmpty();
+        assertThat(fishStockRepository.findByUuidAndDeletedAtIsNull(FISH_UUID)).isEmpty();
     }
 
     // ── measurement ────────────────────────────────────────────────────────────
@@ -364,7 +364,7 @@ public class SyncDomainApplierTest implements TestContainerVersions {
         domainApplier.apply(user, item("k1", "coral_stock", SyncOp.CREATE, CORAL_UUID, 0,
                 "{\"tankId\":\"" + TANK_UUID + "\",\"catalogueRef\":\"" + catalogue.getUuid() + "\"}"));
 
-        TankCoralStockEntity coral = coralStockRepository.findByUuid(CORAL_UUID).orElse(null);
+        TankCoralStockEntity coral = coralStockRepository.findByUuidAndDeletedAtIsNull(CORAL_UUID).orElse(null);
         assertThat(coral).isNotNull();
         assertThat(coral.getSpeciesName()).isEqualTo("Acropora millepora");
         assertThat(coral.getScientificName()).isEqualTo("Acropora millepora");
@@ -381,7 +381,7 @@ public class SyncDomainApplierTest implements TestContainerVersions {
                 "{\"tankId\":\"" + TANK_UUID + "\",\"ecologicalRole\":[\"Cleaner\",\"Prey\"]}"));
 
         TankInvertebrateStockEntity invert =
-                invertebrateStockRepository.findByUuid(INVERT_UUID).orElse(null);
+                invertebrateStockRepository.findByUuidAndDeletedAtIsNull(INVERT_UUID).orElse(null);
         assertThat(invert).isNotNull();
         assertThat(invert.getSpeciesName()).isEqualTo("Unknown");
         assertThat(invert.getTaxonomicCategory()).isEqualTo("CRUSTACEAN");
@@ -411,10 +411,10 @@ public class SyncDomainApplierTest implements TestContainerVersions {
         domainApplier.apply(user, item("d-coral", "coral_stock", SyncOp.DELETE, CORAL_UUID, 1, null));
         domainApplier.apply(user, item("d-invert", "invertebrate_stock", SyncOp.DELETE, INVERT_UUID, 1, null));
 
-        assertThat(fishStockRepository.findByUuid(FISH_UUID)).isEmpty();
+        assertThat(fishStockRepository.findByUuidAndDeletedAtIsNull(FISH_UUID)).isEmpty();
         assertThat(measurementRepository.findByUuid(MEASUREMENT_UUID)).isEmpty();
-        assertThat(coralStockRepository.findByUuid(CORAL_UUID)).isEmpty();
-        assertThat(invertebrateStockRepository.findByUuid(INVERT_UUID)).isEmpty();
+        assertThat(coralStockRepository.findByUuidAndDeletedAtIsNull(CORAL_UUID)).isEmpty();
+        assertThat(invertebrateStockRepository.findByUuidAndDeletedAtIsNull(INVERT_UUID)).isEmpty();
         // The tank itself is untouched.
         assertThat(aquariumRepository.findByUuid(TANK_UUID)).isPresent();
     }

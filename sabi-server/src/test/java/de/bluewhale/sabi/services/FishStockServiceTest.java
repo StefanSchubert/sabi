@@ -58,7 +58,7 @@ public class FishStockServiceTest {
 
     @Container
     @ServiceConnection
-    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2);
+    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2).withDatabaseName("sabi");
 
     static TestDataFactory testDataFactory = TestDataFactory.getInstance();
 
@@ -276,7 +276,8 @@ public class FishStockServiceTest {
 
         given(userRepository.getByEmail(TESTUSER_EMAIL1)).willReturn(user);
         given(tankFishStockRepository.findByIdAndUserId(10L, 1L)).willReturn(Optional.of(entity));
-        given(tankFishStockRepository.save(any())).willReturn(entity);
+        // Service calls saveAndFlush(), not save()
+        given(tankFishStockRepository.saveAndFlush(any())).willReturn(entity);
         given(fishStockMapper.mapEntity2To(entity)).willReturn(savedTo);
 
         ResultTo<FishStockEntryTo> result = fishStockService.recordDeparture(10L, record, TESTUSER_EMAIL1);

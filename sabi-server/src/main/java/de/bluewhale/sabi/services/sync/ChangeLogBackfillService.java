@@ -41,12 +41,12 @@ import java.util.function.Function;
  * clients apply idempotently (upsert, same revision 1).
  *
  * <p><b>Soft-deleted rows</b>: the fish/coral/invertebrate tables carry a
- * {@code deleted_at} column (set when their aquarium is removed). The entities declare
- * Hibernate's {@code @SQLRestriction("deleted_at IS NULL")} — a no-op here, because this
- * project runs EclipseLink, which ignores Hibernate annotations. The backfill therefore
- * filters live state explicitly in the native query ({@code AND d.deleted_at IS NULL} for
- * those three tables): a row deleted before coverage existed gets no create entry — it was
- * never live state.
+ * {@code deleted_at} column (set when their aquarium is removed). The stock repositories
+ * filter soft-deleted rows with an explicit {@code deletedAt IS NULL} predicate in every
+ * query (provider-independent — the JPA provider is EclipseLink, which does not process
+ * Hibernate filtering annotations). This backfill filters live state the same way in its
+ * native query ({@code AND d.deleted_at IS NULL} for those three tables): a row deleted
+ * before coverage existed gets no create entry — it was never live state.
  *
  * <p><b>Table names</b>: the domain table per category comes from a fixed whitelist in
  * {@link Binding} (never user input) and is interpolated into the native query — the same
@@ -104,11 +104,11 @@ public class ChangeLogBackfillService {
                 new Binding(SyncDomainApplier.CATEGORY_TANK, "aquarium", "",
                         aquariumRepository::findByUuid),
                 new Binding(SyncDomainApplier.CATEGORY_FISH_STOCK, "fish", LIVE_STATE_FILTER,
-                        fishStockRepository::findByUuid),
+                        fishStockRepository::findByUuidAndDeletedAtIsNull),
                 new Binding(SyncDomainApplier.CATEGORY_CORAL_STOCK, "coral_stock", LIVE_STATE_FILTER,
-                        coralStockRepository::findByUuid),
+                        coralStockRepository::findByUuidAndDeletedAtIsNull),
                 new Binding(SyncDomainApplier.CATEGORY_INVERTEBRATE_STOCK, "invertebrate_stock",
-                        LIVE_STATE_FILTER, invertebrateStockRepository::findByUuid),
+                        LIVE_STATE_FILTER, invertebrateStockRepository::findByUuidAndDeletedAtIsNull),
                 new Binding(SyncDomainApplier.CATEGORY_MEASUREMENT, "measurement", "",
                         measurementRepository::findByUuid));
     }

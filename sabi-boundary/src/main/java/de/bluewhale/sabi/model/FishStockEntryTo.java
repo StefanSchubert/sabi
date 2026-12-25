@@ -19,7 +19,7 @@ import java.util.List;
 
 /**
  * Transfer object representing a fish stock entry in a user's tank.
- * Replaces the deprecated {@link FishTo} (002-fish-stock-catalogue).
+ * Replaces the deprecated {@code FishTo} (002-fish-stock-catalogue).
  *
  * @author Stefan Schubert
  */

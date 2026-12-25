@@ -214,7 +214,7 @@ public class SyncDomainApplier {
     // ── fish_stock ─────────────────────────────────────────────────────────────
 
     private void applyFishStock(UserEntity user, SyncPushItemTo item) {
-        TankFishStockEntity entity = fishStockRepository.findByUuid(item.getEntityUuid()).orElse(null);
+        TankFishStockEntity entity = fishStockRepository.findByUuidAndDeletedAtIsNull(item.getEntityUuid()).orElse(null);
 
         if (item.getOp() == SyncOp.DELETE) {
             // Physical delete — mirrors legacy deletePhysically.
@@ -317,7 +317,7 @@ public class SyncDomainApplier {
     // ── coral_stock ────────────────────────────────────────────────────────────
 
     private void applyCoralStock(UserEntity user, SyncPushItemTo item) {
-        TankCoralStockEntity entity = coralStockRepository.findByUuid(item.getEntityUuid()).orElse(null);
+        TankCoralStockEntity entity = coralStockRepository.findByUuidAndDeletedAtIsNull(item.getEntityUuid()).orElse(null);
 
         if (item.getOp() == SyncOp.DELETE) {
             // Physical delete — mirrors legacy deletePhysically.
@@ -353,7 +353,7 @@ public class SyncDomainApplier {
 
     private void applyInvertebrateStock(UserEntity user, SyncPushItemTo item) {
         TankInvertebrateStockEntity entity =
-                invertebrateStockRepository.findByUuid(item.getEntityUuid()).orElse(null);
+                invertebrateStockRepository.findByUuidAndDeletedAtIsNull(item.getEntityUuid()).orElse(null);
 
         if (item.getOp() == SyncOp.DELETE) {
             // Physical delete — mirrors the legacy stock services.

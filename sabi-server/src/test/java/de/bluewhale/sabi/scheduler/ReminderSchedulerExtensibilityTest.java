@@ -68,7 +68,7 @@ public class ReminderSchedulerExtensibilityTest {
 
     @Container
     @ServiceConnection
-    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2);
+    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2).withDatabaseName("sabi");
 
     @Autowired
     ReminderScheduler reminderScheduler;

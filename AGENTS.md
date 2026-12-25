@@ -39,14 +39,15 @@ before replying (reuse a value fetched earlier in the same session only if it is
 
 **MANDATORY: Before starting work on any module, read the SBOM to understand the current dependency landscape.**
 
-Each Maven module generates a CycloneDX SBOM during `mvn package`. The SBOM files are located at:
+Each Maven module generates a CycloneDX SBOM during `mvn package` (cyclonedx-maven-plugin,
+goal `makeAggregateBom`; output paths verified 2026-12-26). The SBOM files are located at:
 
-| Module           | SBOM Location                          |
-|------------------|----------------------------------------|
-| `sabi-server`    | `sabi-server/target/bom.json`          |
-| `sabi-webclient` | `sabi-webclient/target/bom.json`       |
-| `captcha`        | `captcha/target/bom.json`              |
-| `sabi-boundary`  | `sabi-boundary/target/bom.json`        |
+| Module           | SBOM Location                                              |
+|------------------|------------------------------------------------------------|
+| `sabi-server`    | `sabi-server/target/classes/META-INF/sbom/application.cdx.json`     |
+| `sabi-webclient` | `sabi-webclient/target/classes/META-INF/sbom/application.cdx.json`  |
+| `captcha`        | `captcha/target/classes/META-INF/sbom/application.cdx.json`         |
+| `sabi-boundary`  | `sabi-boundary/target/bom.json` (plus `target/bom.xml`)             |
 
 **Why read the SBOM:**
 - Understand which libraries and versions are actually in use (including transitive dependencies)
@@ -63,19 +64,21 @@ Each Maven module generates a CycloneDX SBOM during `mvn package`. The SBOM file
 **How to generate (if not yet present):**
 ```bash
 cd <module-dir> && mvn package -DskipTests | tee /tmp/mvn-build.out
-# SBOM written to target/bom.xml and target/bom.json
-# Then read: read_file target/bom.json (grep for "name" + "version" fields)
+# SBOM written to target/classes/META-INF/sbom/application.cdx.json (sabi-server,
+# sabi-webclient, captcha) or to target/bom.xml + target/bom.json (sabi-boundary)
+# Then read: read_file <SBOM path from table above> (grep for "name" + "version" fields)
 ```
 
 **How to read efficiently (key components to extract):**
 ```bash
-# Extract name+version pairs from bom.json
+# Extract name+version pairs from the module's SBOM (path per table above)
+SBOM=target/classes/META-INF/sbom/application.cdx.json   # sabi-boundary: target/bom.json
 python3 -c "
 import json, sys
-bom = json.load(open('target/bom.json'))
+bom = json.load(open(sys.argv[1]))
 for c in bom.get('components', []):
     print(c.get('name',''), c.get('version',''))
-" | grep -E "spring-boot|primefaces|eclipselink|joinfaces|jakarta" | tee /tmp/sbom-key-deps.out
+" "$SBOM" | grep -E "spring-boot|primefaces|eclipselink|joinfaces|jakarta" | tee /tmp/sbom-key-deps.out
 ```
 
 ---
