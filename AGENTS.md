@@ -705,13 +705,13 @@ if (entity == null) {
 **NEVER** do this in a service method:
 ```java
 // ❌ INSECURE: loads by ID without ownership check
-Optional<FishEntity> fish = fishRepository.findById(fishId);
+Optional<TankFishStockEntity> fish = tankFishStockRepository.findById(fishId);
 ```
 
 **ALWAYS** do this:
 ```java
 // ✅ SECURE: combined ID + user constraint
-Optional<FishEntity> fish = fishRepository.findByIdAndUserId(fishId, user.getId());
+Optional<TankFishStockEntity> fish = tankFishStockRepository.findByIdAndUserId(fishId, user.getId());
 ```
 
 **Controller response codes for failed ownership**:
