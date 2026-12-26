@@ -5,6 +5,7 @@
 
 package de.bluewhale.sabi.services;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * @author Stefan Schubert
  */
+@Tag("DeveloperTest") // pure unit test: no Spring context, no database, no Docker
 class ReminderTrendChartRendererTest {
 
     private static final byte[] PNG_MAGIC = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};

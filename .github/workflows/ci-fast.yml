@@ -1,0 +1,77 @@
+# Continuous Integration – Fast Feedback (develop)
+#
+# Liefert schnelles Feedback bei jedem Push/PR auf develop:
+#   - DeveloperTestSuite + ServiceTestSuite (sabi-server, ohne Docker)
+#   - CAPTCHA-Tests (captcha)
+#   - Kompilierung aller relevanten Module, sabi-boundary wird lokal installiert
+#     (sabi-server und sabi-webclient beziehen de.bluewhale:sabi-boundary aus
+#     ~/.m2, nicht aus dem Maven-Reactor – s. AGENTS.md "Version Bump + Local Install").
+#
+# Testkategorien und Maven-Aufrufe: TEST_ARCHITECTURE.md (Single Source of Truth).
+# Kein OWASP Dependency Check hier – der läuft im eigenständigen Workflow
+# security-dependency-check.yml (wöchentlich + manuell).
+
+name: CI – Fast Feedback (develop)
+
+on:
+  push:
+    branches: [ develop ]
+  pull_request:
+    branches: [ develop ]
+
+permissions:
+  contents: read
+
+# Neue Pushes auf denselben Branch ersetzen laufende Läufe – schnelleres Feedback,
+# keine redundanten Runs. (Nicht für Nightly/Main: dort sollen Läufe zu Ende laufen.)
+concurrency:
+  group: ci-fast-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast-tests:
+    name: Build + Fast Tests (develop)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'corretto'
+
+      # maven repo cache save and restore
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-
+
+      # CAPTCHA: Unit-Tests (2 Klassen, kein Docker nötig)
+      - name: CAPTCHA Tests
+        run: cd captcha; mvn -B test --file pom.xml
+
+      # sabi-boundary muss vor sabi-server/sabi-webclient lokal installiert werden
+      # (Consumer lösen den Artifact aus ~/.m2 auf, nicht aus dem Reactor).
+      - name: SABI-Boundary install locally for dependent builds
+        run: cd sabi-boundary; mvn -B install --file pom.xml
+
+      # SABI-Server: die zwei schnellen Suiten in einem Maven-Aufruf.
+      # -Dtest mit Komma-Trennung lässt Surefire exakt diese beiden Suite-Klassen
+      # laufen (lokal validiert, s. Abschlussbericht). forkCount wird für den
+      # GitHub-Runner (2 vCPU / 7 GB RAM) auf 2 gesenkt – lokal bleibt der
+      # Pom-Default (6) unverändert, s. TEST_ARCHITECTURE.md §5.
+      - name: SABI-Server Fast Suites (Developer + Service)
+        run: cd sabi-server; mvn -B test "-Dtest=DeveloperTestSuite,ServiceTestSuite" -Dsabi.surefire.forkCount=2 --file pom.xml
+
+      # SABI-Webclient: Kompilierung prüfen (keine Unit-Tests in diesem Modul)
+      - name: SABI-Webclient App
+        run: cd sabi-webclient; mvn -B compile --file pom.xml
+
+      # DevOps-Helper (wurde auch in der alten maven.yml kompiliert)
+      - name: GenericPiMetricsEndpoint Helper to measure Pi temperatures
+        run: cd devops/GenericPiMetricsEndpoint; mvn -B compile --file pom.xml

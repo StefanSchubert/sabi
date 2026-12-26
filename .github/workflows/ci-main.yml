@@ -1,0 +1,83 @@
+# Vollständige Qualitätsschranke auf main
+#
+# Push/PR auf main löst die komplette Testausführung aus (entspricht dem
+# bisherigen maven.yml-Verhalten, jetzt ohne OWASP – der Security-Check läuft
+# eigenständig in security-dependency-check.yml):
+#   - DeveloperTestSuite, ModuleTestSuite, ServiceTestSuite, IntegrationTestSuite
+#     → als ganzer `mvn test`-Aufruf: alle 62 Test-Klassen je genau einmal
+#       (TEST_ARCHITECTURE.md §3 "Full suite")
+#   - CAPTCHA-Tests
+#   - Kompilierung aller relevanten Module, sabi-boundary lokal installiert
+#
+# Docker: Testcontainers läuft auf den ubuntu-latest Runnern ohne Extra-Setup;
+# forkCount=2 für die GitHub-Runner-Ressourcen (2 vCPU / 7 GB RAM) – Pom-Default
+# bleibt lokal bei 6, s. TEST_ARCHITECTURE.md §5.
+
+name: CI – Full Tests (main)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+# Quality Gate auf main: laufende Läufe sollen zu Ende laufen, damit jedes
+# Resultat eine verlässliche Aussage für den Branch-Zustand ist. Unterschiedliche
+# PRs (unterschiedliche github.ref) stören einander nicht; neue Pushes auf main
+# während eines Laufs werden eingequeued, statt den laufenden Lauf zu killen.
+concurrency:
+  group: ci-main-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  full-tests:
+    name: Build + Full Test Suite (main)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'corretto'
+
+      # maven repo cache save and restore
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-
+
+      # Sanitätscheck Docker-Verfügbarkeit (Testcontainers für Integration Suite)
+      - name: Verify Docker is available for Testcontainers
+        run: docker info
+
+      # CAPTCHA: Unit-Tests (2 Klassen, in-prozess auf ephemeralen Port)
+      - name: CAPTCHA Tests
+        run: cd captcha; mvn -B test --file pom.xml
+
+      # sabi-boundary vor den dependent Builds installieren
+      # (Consumer lösen de.bluewhale:sabi-boundary aus ~/.m2 auf).
+      - name: SABI-Boundary install locally for dependent builds
+        run: cd sabi-boundary; mvn -B install --file pom.xml
+
+      # SABI-Server: FULL SUITE – alle vier Kategorien, jede Test-Klasse
+      # genau einmal. Die vier *Suite.java-Klassen treffen nicht auf die
+      # Surefire-Standard-Include-Pattern, daher kein doppeltes Ausführen.
+      - name: SABI-Server Full Suite (all four categories)
+        run: cd sabi-server; mvn -B test -Dsabi.surefire.forkCount=2 --file pom.xml
+
+      # SABI-Webclient: Kompilierung prüfen (keine Unit-Tests in diesem Modul)
+      - name: SABI-Webclient App
+        run: cd sabi-webclient; mvn -B compile --file pom.xml
+
+      # DevOps-Helper (wie in der bisherigen maven.yml)
+      - name: GenericPiMetricsEndpoint Helper to measure Pi temperatures
+        run: cd devops/GenericPiMetricsEndpoint; mvn -B compile --file pom.xml

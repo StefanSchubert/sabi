@@ -41,7 +41,7 @@ import static org.springframework.test.util.AssertionErrors.assertTrue;
 @Testcontainers
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Tag("ServiceTest")
+@Tag("IntegrationTest") // real Spring context + MariaDB Testcontainer → integration by technical prerequisites (see TEST_ARCHITECTURE.md)
 public class PlagueCenterServiceTest {
     // ------------------------------ FIELDS ------------------------------
 

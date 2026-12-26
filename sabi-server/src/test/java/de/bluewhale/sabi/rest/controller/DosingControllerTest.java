@@ -43,7 +43,7 @@ import static org.mockito.Mockito.verify;
 @Testcontainers
 @Tag("ModuleTest")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class DosingControllerIT extends CommonTestController {
+class DosingControllerTest extends CommonTestController {
 
     private static final String OWNER_EMAIL = "owner.dosing@test.invalid";
 

@@ -49,13 +49,13 @@ import static org.mockito.Mockito.verify;
 
 /**
  * Controller integration tests for the maintenance endpoints (US1/US3).
- * Follows the DosingControllerIT pattern: repositories fully mocked, real service + mapper.
+ * Follows the DosingControllerTest pattern: repositories fully mocked, real service + mapper.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
 @Tag("ModuleTest")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class MaintenanceControllerIT extends CommonTestController {
+class MaintenanceControllerTest extends CommonTestController {
 
     private static final String OWNER_EMAIL = "owner.maintenance@test.invalid";
     private static final Long AQUARIUM_ID = 10L;

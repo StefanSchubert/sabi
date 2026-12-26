@@ -53,6 +53,12 @@
         <mapstruct.version>1.7.0</mapstruct.version>
         <mariadb.java.client.version>4.0.0</mariadb.java.client.version>
         <maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
+        <!-- Surefire fork count: 6 is the local default (12 GB Colima VM, measured
+             green 2026-12-26, see TEST_ARCHITECTURE.md §5). GitHub-hosted runners
+             have only 2 vCPU / 7 GB RAM, so the CI workflows pass
+             -Dsabi.surefire.forkCount=2 explicitly. Local development keeps 6 unless
+             this property is overridden. -->
+        <sabi.surefire.forkCount>6</sabi.surefire.forkCount>
         <cyclonedx.maven.plugin.version>2.9.3</cyclonedx.maven.plugin.version>
         <owasp.plugin.version>13.0.0</owasp.plugin.version>
         <!-- NVD API Key: lokal und in CI via Umgebungsvariable NVD_API_KEY.
@@ -425,7 +431,21 @@
                 </configuration>
             </plugin>
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
+                <!-- Test execution model (details in TEST_ARCHITECTURE.md):
+                     - plain `mvn test` runs EVERY test class once (Surefire default includes:
+                       *Test/*Tests/Test*/*TestCase). The four *Suite.java classes do NOT match
+                       these patterns, so the suite mechanism is never triggered implicitly and
+                       no class can be executed twice.
+                     - a single category runs via its JUnit platform suite, e.g.:
+                       mvn test -Dtest=DeveloperTestSuite   (fast: no Docker, no Spring context)
+                       mvn test -Dtest=ModuleTestSuite
+                       mvn test -Dtest=ServiceTestSuite
+                       mvn test -Dtest=IntegrationTestSuite  (needs Docker: MariaDB Testcontainer)
+                     - the suites select test classes by @Tag, so categories stay mutually
+                       exclusive regardless of the package a test class lives in.
+                     - no Failsafe plugin on purpose: there are no *IT classes anymore
+                       (the three former *ControllerIT tests were mock-based Module/API tests
+                       and are named *Test again, 2026-12-26). -->
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>${maven-surefire-plugin.version}</version>
                 <dependencies>
@@ -445,14 +465,24 @@
                     <argLine>
                         -Xmx2g -XX:MaxMetaspaceSize=1g
                         -javaagent:${settings.localRepository}/org/springframework/spring-instrument/${spring-framework.version}/spring-instrument-${spring-framework.version}.jar
+                        <!-- Mockito pre-attached as a javaagent (mockito-core ships a Premain-Class):
+                             avoids the "Mockito is currently self-attaching to enable the
+                             inline-mock-maker" warning — runtime self-attach will stop working in
+                             future JDKs. ${mockito.version} comes from spring-boot-dependencies. -->
+                        -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar
                     </argLine>
                     <!-- Parallel test forks: each fork gets its own MariaDB Testcontainer + its
                          own Spring context, so the per-class container/context churn that used to
-                         run serially now overlaps across forks. 6 × (2 GB heap + ~0.5 GB MariaDB
-                         in the 12 GB Colima VM) fits the machine comfortably (measured green
-                         2026-12-26). JVM heap is capped (default 1/4 of RAM = 8 GB per fork
-                         would exhaust the host with several forks). -->
-                    <forkCount>6</forkCount>
+                         run serially now overlaps across forks. The default 6 × (2 GB heap +
+                         ~0.5 GB MariaDB in the 12 GB Colima VM) fits a local machine comfortably
+                         (measured green 2026-12-26). JVM heap is capped (default 1/4 of RAM =
+                         8 GB per fork would exhaust the host with several forks).
+
+                         CI (GitHub-hosted runners: 2 vCPU / 7 GB RAM) lowers the fork count
+                         deliberately via -Dsabi.surefire.forkCount=2 (see .github/workflows/
+                         ci-fast.yml, ci-nightly.yml, ci-main.yml and TEST_ARCHITECTURE.md §5).
+                         The heap/metaspaces caps stay the same everywhere. -->
+                    <forkCount>${sabi.surefire.forkCount}</forkCount>
                     <reuseForks>true</reuseForks>
                     <useSystemClassLoader>true</useSystemClassLoader>
                     <environmentVariables>

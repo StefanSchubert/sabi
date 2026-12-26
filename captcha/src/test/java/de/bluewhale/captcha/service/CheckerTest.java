@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
@@ -33,12 +34,22 @@ import static org.springframework.test.util.AssertionErrors.*;
  * @author Stefan Schubert
  */
 @ExtendWith(SpringExtension.class)
-@SpringBootTest(webEnvironment = WebEnvironment.DEFINED_PORT)
+// RANDOM_PORT (not DEFINED_PORT): the app's application.yml pins server.port=8081,
+// which collided with the local devops docker stack that publishes 8081 on the host.
+// Binding an ephemeral port and resolving it via @LocalServerPort keeps the test
+// independent of any locally running service (see TEST_ARCHITECTURE.md).
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @ContextConfiguration(classes = AppConfig.class)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class CheckerTest {
 
-    final String BASE_API_URL = "http://localhost:8081/captcha/api";
+    @LocalServerPort
+    private int localPort;
+
+    /** Base URL derived from the actually bound port (context path stays /captcha). */
+    private String baseApiUrl() {
+        return "http://localhost:" + localPort + "/captcha/api";
+    }
 
     @Autowired
     public Environment env;
@@ -99,7 +110,7 @@ public class CheckerTest {
         // This test demonstrates the code a client needs to send a check request
 
         // Given (Simulate a previous taken challenge request)
-        String checkURI = BASE_API_URL + "/check/{code}";
+        String checkURI = baseApiUrl() + "/check/{code}";
         String validToken = "GreenTea";
         ValidationCache.registerToken(validToken);
 
@@ -120,7 +131,7 @@ public class CheckerTest {
 
 
         // Given
-        String checkURI = BASE_API_URL + "/challenge/de";
+        String checkURI = baseApiUrl() + "/challenge/de";
         RestTemplate restTemplate = new RestTemplate();
 
         // When (Client check)
@@ -145,7 +156,7 @@ public class CheckerTest {
 
         // Given
         int requestCount = MAX_CHALLENGE_REQUEST_THROUGHPUT_PER_MINUTE + 1;
-        String checkURI = BASE_API_URL + "/challenge/de";
+        String checkURI = baseApiUrl() + "/challenge/de";
         RestTemplate restTemplate = new RestTemplate();
         ChallengeRequestThrottle.resetAPICounter();
 
@@ -177,7 +188,7 @@ public class CheckerTest {
     public void testThrottleMechanism() throws Exception {
 
         // Given
-        String checkURI = BASE_API_URL + "/challenge/de";
+        String checkURI = baseApiUrl() + "/challenge/de";
         RestTemplate restTemplate = new RestTemplate();
 
         // When (exceeding the limit)

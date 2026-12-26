@@ -129,6 +129,12 @@ registration flows). Holding this port breaks `UserAuthControllerTest` locally.
 The JVM agent required for IDE test runs and the Spring Boot run configuration. See
 `DEVELOPERS_MANUAL.md`.
 
+### Mockito javaagent
+The JVM agent pre-attaching the Mockito inline mock maker for **test JVMs** (replaces the
+JDK-21 self-attach that prints a deprecation warning). Maven picks it up automatically via
+Surefire `argLine`; IDE test runner configs need the VM option manually. See
+`DEVELOPERS_MANUAL.md`.
+
 ### Colima
 The Docker runtime on the dev Mac. Port 8080 is an SSH forward from Colima into the Docker
 network — trust backend logs over `curl` for error codes.

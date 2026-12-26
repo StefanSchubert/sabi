@@ -6,6 +6,7 @@
 package de.bluewhale.sabi.security;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -28,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Covers the sign/verify contract that replaced the previous auth0/java-jwt based
  * implementation (HMAC-SHA512, fixed issuer, exp validation, roles claim).
  */
+@Tag("DeveloperTest") // pure unit test: no Spring context, no database, no Docker
 class TokenAuthenticationServiceTest {
 
     /** Must be at least 32 bytes — Nimbus rejects shorter keys for MAC algorithms. */

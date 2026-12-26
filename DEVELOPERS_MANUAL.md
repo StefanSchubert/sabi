@@ -2,6 +2,38 @@
 
 The following helps new developers to set up the required local build environment.
 
+## Contents
+
+- [Technology Stack](#technology-stack)
+  - [Common](#common)
+  - [Client site](#client-site)
+  - [Server side](#server-side)
+- [Architectural Notes](#architectural-notes)
+  - [Current Code-Quality State](#current-code-quality-state)
+- [Setting up the development environment](#setting-up-the-development-environment)
+  - [Preconditions](#preconditions)
+  - [Prepare your local docker environment](#prepare-your-local-docker-environment)
+  - [Dev-Environment for a frontend engineer working on sabi-webclient module](#dev-environment-for-a-frontend-engineer-working-on-sabi-webclient-module)
+    - [JSF/Facelets — No Hot-Reload](#jsffacelets-no-hot-reload)
+    - [IntelliJ: JSF/Facelets Namespace Resolution (false positives)](#intellij-jsffacelets-namespace-resolution-false-positives)
+    - [Spring Security + JSF: Forward vs. Redirect](#spring-security-jsf-forward-vs-redirect)
+  - [Dev-Environment for engineers working on the sabi-ios native client](#dev-environment-for-engineers-working-on-the-sabi-ios-native-client)
+    - [Starting the app locally — options](#starting-the-app-locally-options)
+    - [Configuration management — how the client is pointed at a backend](#configuration-management-how-the-client-is-pointed-at-a-backend)
+  - [Dev-Environment for a backend engineer to work on sabi-server](#dev-environment-for-a-backend-engineer-to-work-on-sabi-server)
+    - [Preparations](#preparations)
+    - [Database-Evolution](#database-evolution)
+      - [TIMESTAMP Columns — no implicit defaults (incident 2026-12-22, see INCIDENT.md)](#timestamp-columns-no-implicit-defaults)
+      - [Add the following profile to your maven settings.xml](#add-the-following-profile-to-your-maven-settingsxml)
+      - [Used maven goals on module sabi-database](#used-maven-goals-on-module-sabi-database)
+    - [Working on sabi-server](#working-on-sabi-server)
+      - [JUnit testing](#junit-testing)
+        - [EclipseLink javaagent](#eclipselink-javaagent)
+        - [Mockito javaagent (test JVM only)](#mockito-javaagent-test-jvm-only)
+        - [Test Users and FK Constraints in Repository Tests](#test-users-and-fk-constraints-in-repository-tests)
+        - [EclipseLink L1 Cache in Repository Tests](#eclipselink-l1-cache-in-repository-tests)
+      - [Preparing your production and IDE environment](#preparing-your-production-and-ide-environment)
+
 ## Technology Stack
 
 ### Common
@@ -44,7 +76,10 @@ are based upon arc42 templates.
 ### Current Code-Quality State
 
 [![CodeQL](https://github.com/StefanSchubert/sabi/actions/workflows/codeql-analysis.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/codeql-analysis.yml)
-[![Java CI with Maven](https://github.com/StefanSchubert/sabi/actions/workflows/maven.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/maven.yml)
+[![CI – Fast Feedback (develop)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-fast.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-fast.yml)
+[![CI – Nightly Integration (develop)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-nightly.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-nightly.yml)
+[![CI – Full Tests (main)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-main.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-main.yml)
+[![Security – OWASP Dependency Check](https://github.com/StefanSchubert/sabi/actions/workflows/security-dependency-check.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/security-dependency-check.yml)
 
 ----
 
@@ -66,7 +101,7 @@ With a look at [Building-Block View](https://github.com/StefanSchubert/sabi/wiki
 * If you work with IntelliJ: see section "JSF/Facelets Namespace Resolution" below to suppress
   Facelets false-positive warnings in the IDE.
 
-#### Prepare your local docker environment
+### Prepare your local docker environment
 
 Do some maven builds in the following order:
 1. mvn package on captcha-light
@@ -79,7 +114,7 @@ Next you run this script:
 
 Which makes sure that the docker container gets the required jar module assets. 
 
-### DEV-Environment for a frontend engineer working on sabi-webclient module
+### Dev-Environment for a frontend engineer working on sabi-webclient module
 
 That's fairly easy. Go to devops/sabi_docker_sdk have a look into the docker-compose.yml.
 You may need to do some port tweaking in case it collides with your personal environment, but all you need to do is a
@@ -113,6 +148,7 @@ You may login with the following test user:
 
 or register a new one. 
 
+<a id="jsffacelets-no-hot-reload"></a>
 #### JSF/Facelets — No Hot-Reload
 
 **XHTML changes always require a full server restart.** There is no hot-reload for Facelets
@@ -164,6 +200,7 @@ Boot projects (no `faces-config.xml`, non-standard deployment). The plugin-based
 After closing Settings the false positives on `f:metadata`, `h:outputText`, `p:panel` etc.
 disappear for all `.xhtml` files while HTML validation remains active for regular `.html` files.
 
+<a id="spring-security-jsf-forward-vs-redirect"></a>
 #### Spring Security + JSF: Forward vs. Redirect
 
 **Never use `successForwardUrl()` in combination with JSF.**
@@ -186,6 +223,7 @@ This section covers **starting it locally against the Docker stack**.
 Prerequisites: macOS 15+ with Xcode 16+ (Xcode 27 verified) and an iOS
 simulator (deployment target iOS 18).
 
+<a id="starting-the-app-locally-options"></a>
 #### Starting the app locally — options
 
 **Option 1.1 — Start the Docker stack (backend)**
@@ -238,6 +276,7 @@ The same overrides as Option 1.3 — `SIM_UDID`, `SABI_BACKEND_URL`, `RESET=1` �
 are set as environment variables in the configuration. (Modelled 1:1 on the
 existing `server_redeploy mit boundary und flyway` configuration.)
 
+<a id="configuration-management-how-the-client-is-pointed-at-a-backend"></a>
 #### Configuration management — how the client is pointed at a backend
 
 Single source of truth: `sabi-ios/SabiApp/App/AppConfig.swift`. The design is
@@ -266,7 +305,7 @@ Consequences:
   live server. The default is `["1.0"]`; without a common version the server
   answers HTTP 426 and the app must stop syncing.
 
-### Dev-Environment for a backend engineer to work on sabi-server.
+### Dev-Environment for a backend engineer to work on sabi-server
 
 #### Preparations
 
@@ -284,6 +323,7 @@ Meaning pre-existing scripts in
 
 are immutable to you, you require to add a new one for any changes.
 
+<a id="timestamp-columns-no-implicit-defaults"></a>
 ##### TIMESTAMP Columns — no implicit defaults (incident 2026-12-22, see INCIDENT.md)
 
 Never declare a `TIMESTAMP` column without an explicit `DEFAULT`, and prefer `DATETIME` for
@@ -320,7 +360,7 @@ To ease the work with flyway you should add the following snippet to your maven 
    </profiles>
 ```
 
-##### Used maven goals on module sabi_database
+##### Used maven goals on module sabi-database
 
 | Maven command | Purpose  |
 | ------------- |-------------| 
@@ -337,6 +377,19 @@ Nothing very special here, except two things you need to know:
 ##### JUnit testing
 
 Introducing new functionalities requires the addition of JUnit tests.
+
+**Test categories, class assignment and per-suite execution:** see
+[`TEST_ARCHITECTURE.md`](./TEST_ARCHITECTURE.md) in the repository root — it is the
+single source of truth for the four categories (Developer / Module-API / Service-Component /
+Integration), which class belongs where, and how to run a single category
+(`mvn test -Dtest=DeveloperTestSuite` etc.). New test classes: read its §7 checklist first.
+
+**Running the suite:** plain `mvn test` in `sabi-server`. Surefire forks **6 parallel JVMs**
+(`forkCount=6` in `pom.xml`) — each fork starts its own MariaDB Testcontainer and Spring
+context, so the full suite (62 classes / ≈ 409 tests as of Dec. 2026) finishes in roughly
+**two to four minutes** instead of the 10+ minutes a serial run needs. The parallel forks
+cost RAM in the Docker VM (each fork reserves ~2 GB heap plus a MariaDB container), so keep
+the Docker runtime (Colima / Docker Desktop) at **at least 8 GB RAM** when running the full suite.
 
 ###### EclipseLink javaagent
 
@@ -359,13 +412,47 @@ Replace `${M2_REPO}` with your local Maven repository path (e.g. `~/.m2/reposito
 ```bash
 cd sabi-server && mvn help:evaluate -Dexpression=spring-framework.version -q -DforceStdout
 ```
-> As of Spring Boot 4.0.5 this resolves to **`7.0.6`**, giving:
+> As of Spring Boot 4.2.0 this resolves to **`7.1.0`**, giving:
 > ```
-> -javaagent:/Users/YOU/.m2/repository/org/springframework/spring-instrument/7.0.6/spring-instrument-7.0.6.jar
+> -javaagent:/Users/YOU/.m2/repository/org/springframework/spring-instrument/7.1.0/spring-instrument-7.1.0.jar
 > ```
 
 You need this agent both for the Spring Boot application run-config and for the IDE test runner
 config. Always verify the version after updating the Spring Boot parent in `pom.xml`.
+
+###### Mockito javaagent (test JVM only)
+
+Mockito's **inline mock maker** used to self-attach as a Java agent at runtime. Since JDK 21 this
+prints the warning
+
+> Mockito is currently self-attaching to enable the inline mock maker.
+> This will no longer work in future releases of this JDK.
+
+and runtime self-attachment will be disabled in a future JDK, so the agent is pre-attached
+explicitly:
+
+- **Maven (`mvn test`)**: the Surefire `argLine` in `sabi-server/pom.xml` already passes
+  `-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/…` — nothing
+  to configure. `${mockito.version}` is managed by the Spring Boot parent POM (5.24.0 as of
+  Spring Boot 4.2.0).
+- **IDE test runner**: if you run unit tests directly from IntelliJ (not delegated to Maven), add
+  the same agent as a VM option, with the concrete version:
+
+```
+-javaagent:${M2_REPO}/org/mockito/mockito-core/CURRENT_MOCKITO_VERSION/mockito-core-CURRENT_MOCKITO_VERSION.jar
+```
+
+**How to find the current version:**
+```bash
+cd sabi-server && mvn help:evaluate -Dexpression=mockito.version -q -DforceStdout
+```
+> As of Spring Boot 4.2.0 this resolves to **`5.24.0`**, giving:
+> ```
+> -javaagent:/Users/YOU/.m2/repository/org/mockito/mockito-core/5.24.0/mockito-core-5.24.0.jar
+> ```
+
+Unlike the spring-instrument agent, this one is only needed for **test JVMs** — Mockito is a
+test-scope dependency, so the Spring Boot application run-config does not need it.
 
 ###### Test Users and FK Constraints in Repository Tests
 
@@ -420,16 +507,20 @@ private void saveAndClear(SomeEntity entity) {
 }
 ```
 
-##### Preparing your productive and IDE environment
+##### Preparing your production and IDE environment
 
-Because of EclipseLink we are using weaving at runtime which requires the javaagent described
-above in *EclipseLink javaagent*. For the Spring Boot application run-config use:
+Because of EclipseLink we use runtime weaving, so the Java agents from *EclipseLink javaagent*
+and *Mockito javaagent (test JVM only)* matter when you configure IntelliJ. Which agent goes
+where:
 
-```
--javaagent:/PATH_TO_YOUR_MAVEN_REPOSITORY/org/springframework/spring-instrument/CURRENT_VERSION/spring-instrument-CURRENT_VERSION.jar
-```
+| Run configuration | Java agents needed (VM options) |
+|---|---|
+| `mvn test` (Surefire forks) | none — both agents are already in the Surefire `argLine` of `sabi-server/pom.xml` |
+| Spring Boot application run-config (IntelliJ) | spring-instrument only — see *EclipseLink javaagent* |
+| IDE test runner (IntelliJ, not delegated to Maven) | spring-instrument **and** Mockito — see the two sections above |
 
-Determine `CURRENT_VERSION` as shown above. The version tracks the `spring-framework.version`
-property managed by the Spring Boot parent — it changes with every Spring Boot upgrade.
+After every Spring Boot parent upgrade, re-verify both concrete jar versions — they are tracked
+by the `spring-boot-dependencies` BOM (`spring-framework.version` for spring-instrument,
+`mockito.version` for Mockito) and change with the upgrade.
 
 

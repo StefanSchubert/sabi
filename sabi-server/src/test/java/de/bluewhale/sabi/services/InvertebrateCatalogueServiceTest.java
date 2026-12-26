@@ -45,7 +45,7 @@ import static org.mockito.BDDMockito.given;
  */
 @SpringBootTest
 @Testcontainers
-@Tag("ServiceTest")
+@Tag("IntegrationTest") // real Spring context + MariaDB Testcontainer → integration by technical prerequisites (see TEST_ARCHITECTURE.md)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class InvertebrateCatalogueServiceTest {
 
