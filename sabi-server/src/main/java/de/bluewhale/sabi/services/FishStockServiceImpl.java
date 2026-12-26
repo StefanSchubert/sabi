@@ -254,7 +254,8 @@ public class FishStockServiceImpl implements FishStockService {
         UserEntity user = userRepository.getByEmail(userEmail);
         if (user == null) return new ArrayList<>();
 
-        // @SQLRestriction filters soft-deleted automatically; findAllByAquariumId returns ALL (active + departed)
+        // findAllByAquariumId returns ALL live fish (active + departed); soft-deleted rows
+        // are excluded by the repository's explicit deletedAt IS NULL predicate.
         List<TankFishStockEntity> entities = tankFishStockRepository.findAllByAquariumId(aquariumId);
         List<FishStockEntryTo> result = new ArrayList<>();
         for (TankFishStockEntity entity : entities) {

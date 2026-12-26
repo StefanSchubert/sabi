@@ -100,15 +100,21 @@ public class ArchitectureTest {
     }
 
     /**
-     * T079 (002-fish-stock-catalogue): No entity may use the deprecated @Where annotation.
-     * New entities must use @SQLRestriction (Hibernate 6+) instead.
+     * T079 (002-fish-stock-catalogue): No entity may use Hibernate filtering annotations
+     * (Where or SQLRestriction). The active JPA provider is EclipseLink, which ignores
+     * Hibernate annotations — soft-deleted rows must be hidden by an explicit
+     * {@code deletedAt IS NULL} predicate in every repository query instead. Hibernate itself
+     * is excluded from the classpath, so such imports fail at compile time; this rule keeps
+     * the intent visible.
      */
     @Test
-    public void noEntityShouldUseDeprecatedWhereAnnotation() {
+    public void noEntityShouldUseHibernateFilteringAnnotations() {
         noClasses()
                 .that().resideInAPackage("de.bluewhale.sabi.persistence.model..")
                 .should().beAnnotatedWith("org.hibernate.annotations.Where")
-                .as("Entities must use @SQLRestriction instead of the deprecated @Where annotation (Hibernate 6+)")
+                .orShould().beAnnotatedWith("org.hibernate.annotations.SQLRestriction")
+                .as("Entities must not use Hibernate filtering annotations (Where/SQLRestriction): "
+                        + "the JPA provider is EclipseLink and soft-delete filtering must be explicit in the queries")
                 .check(classesFromSabi);
     }
 

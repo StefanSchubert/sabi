@@ -7,6 +7,7 @@ package de.bluewhale.sabi.services.sync;
 
 import de.bluewhale.sabi.model.SizeUnit;
 import de.bluewhale.sabi.model.WaterType;
+import de.bluewhale.sabi.model.sync.SyncOp;
 import de.bluewhale.sabi.persistence.model.AquariumEntity;
 import de.bluewhale.sabi.persistence.model.SyncChangeLogEntity;
 import de.bluewhale.sabi.persistence.model.TankFishStockEntity;
@@ -202,7 +203,7 @@ public class ChangeLogBackfillServiceTest implements TestContainerVersions {
     void coveredRowsAreSkipped() {
         UserEntity user = createTestUser("backfill-covered@example.com");
 
-        // Written normally: the observer already recorded a create entry (rev 1).
+        // Written with an existing rev-1 change-log entry (simulated below).
         AquariumEntity tank = createTank(user, "Covered");
         // Written legacy: no entry yet.
         TankFishStockEntity fish;
@@ -212,13 +213,32 @@ public class ChangeLogBackfillServiceTest implements TestContainerVersions {
         } finally {
             suppression.clear();
         }
+        // The observer only materializes its entries in a post-commit drain (d580e04 buffer +
+        // drain design), which never fires inside this rolled-back @Transactional test — the
+        // observer's rev-1 create entry for the tank is therefore seeded explicitly. The
+        // backfill contract under test (covered rows are skipped) is independent of how the
+        // covering entry was produced.
+        seedObserverEntry(tank.getUuid(), user.getId());
 
         int created = backfillService.backfillForUser(user);
 
         assertThat(created).isEqualTo(1);
-        assertThat(entriesFor(tank.getUuid())).hasSize(1); // still the observer's entry
+        assertThat(entriesFor(tank.getUuid())).hasSize(1); // still the seeded entry
         assertThat(entriesFor(tank.getUuid()).get(0).getRevision()).isEqualTo(1);
         assertThat(entriesFor(fish.getUuid())).hasSize(1);
+    }
+
+    /** Seeds the rev-1 create entry the observer would have written for a committed tank. */
+    private void seedObserverEntry(String entityUuid, Long userId) {
+        SyncChangeLogEntity entry = new SyncChangeLogEntity();
+        entry.setUserId(userId);
+        entry.setEntityType(SyncDomainApplier.CATEGORY_TANK);
+        entry.setEntityUuid(entityUuid);
+        entry.setOp(SyncOp.CREATE.toValue());
+        entry.setRevision(1);
+        entry.setPayload("{}");
+        entry.setCreatedAt(LocalDateTime.now());
+        changeLogRepository.saveAndFlush(entry);
     }
 
     @Test

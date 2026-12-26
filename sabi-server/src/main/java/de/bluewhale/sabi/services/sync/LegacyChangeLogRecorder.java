@@ -161,11 +161,11 @@ public class LegacyChangeLogRecorder {
     private Object loadByUuid(String category, String uuid) {
         return switch (category) {
             case SyncDomainApplier.CATEGORY_TANK -> aquariumRepository.findByUuid(uuid).orElse(null);
-            case SyncDomainApplier.CATEGORY_FISH_STOCK -> fishStockRepository.findByUuid(uuid).orElse(null);
+            case SyncDomainApplier.CATEGORY_FISH_STOCK -> fishStockRepository.findByUuidAndDeletedAtIsNull(uuid).orElse(null);
             case SyncDomainApplier.CATEGORY_MEASUREMENT -> measurementRepository.findByUuid(uuid).orElse(null);
-            case SyncDomainApplier.CATEGORY_CORAL_STOCK -> coralStockRepository.findByUuid(uuid).orElse(null);
+            case SyncDomainApplier.CATEGORY_CORAL_STOCK -> coralStockRepository.findByUuidAndDeletedAtIsNull(uuid).orElse(null);
             case SyncDomainApplier.CATEGORY_INVERTEBRATE_STOCK ->
-                    invertebrateStockRepository.findByUuid(uuid).orElse(null);
+                    invertebrateStockRepository.findByUuidAndDeletedAtIsNull(uuid).orElse(null);
             default -> null;
         };
     }

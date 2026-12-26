@@ -519,8 +519,8 @@ public class CoralStockServiceImpl implements CoralStockService {
 
     @Override
     public List<CoralExportTo> getCorralsForExport(Long aquariumId) {
-        // Export ALL corals including departed (ignore @SQLRestriction for export)
-        // Using a native query bypass approach — load via JPQL ignoring soft-delete
+        // Export ALL corals including departed (departedOn set); soft-deleted rows are
+        // excluded by the repository's explicit deletedAt IS NULL predicate.
         List<TankCoralStockEntity> all = coralStockRepository.findByAquariumIdAndDeletedAtIsNull(aquariumId);
         return all.stream().map(coral -> {
             List<CoralGrowthHistoryEntity> growth = growthRepository.findByCoralStockIdOrderByMeasuredOnDesc(coral.getId());

@@ -25,7 +25,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.LocalDate;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -48,7 +47,7 @@ public class InvertebrateStockServiceTest {
 
     @Container
     @ServiceConnection
-    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2);
+    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2).withDatabaseName("sabi");
 
     static TestDataFactory testDataFactory = TestDataFactory.getInstance();
 
@@ -57,9 +56,6 @@ public class InvertebrateStockServiceTest {
 
     @MockitoBean
     private TankInvertebrateStockRepository invertebrateStockRepository;
-
-    @MockitoBean
-    private InvertebrateWaterSensitivityRepository waterSensitivityRepository;
 
     @MockitoBean
     private InvertebratePhotoRepository invertebratePhotoRepository;
@@ -142,7 +138,6 @@ public class InvertebrateStockServiceTest {
         given(invertebrateStockRepository.saveAndFlush(any())).willReturn(savedEntity);
         given(invertebrateStockRepository.findById(anyLong())).willReturn(Optional.of(savedEntity));
         given(invertebrateStockMapper.toTo(any())).willReturn(testEntryTo());
-        given(waterSensitivityRepository.saveAll(any())).willReturn(Collections.emptyList());
         given(invertebratePhotoRepository.findByInvertebrateStockId(anyLong())).willReturn(Optional.empty());
 
         ResultTo<InvertebrateStockEntryTo> result = invertebrateStockService.create(entry, TESTUSER_EMAIL1);
@@ -276,7 +271,6 @@ public class InvertebrateStockServiceTest {
         given(invertebrateStockRepository.saveAndFlush(any())).willReturn(savedEntity);
         given(invertebrateStockRepository.findById(anyLong())).willReturn(Optional.of(savedEntity));
         given(invertebrateStockMapper.toTo(any())).willReturn(resultTo);
-        given(waterSensitivityRepository.saveAll(any())).willReturn(Collections.emptyList());
         given(invertebratePhotoRepository.findByInvertebrateStockId(anyLong())).willReturn(Optional.empty());
 
         ResultTo<InvertebrateStockEntryTo> result = invertebrateStockService.create(entry, TESTUSER_EMAIL1);

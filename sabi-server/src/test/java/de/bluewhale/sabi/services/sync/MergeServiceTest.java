@@ -33,7 +33,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.MariaDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -67,8 +69,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * </ul>
  *
  * <p>Multi-tenancy (FR-049): the acting user is always the JWT principal; every lookup
- * is filtered by the resolved user id. The acting device must be linked to the user
- * (403 {@code SYNC_UNKNOWN_DEVICE}). Logs and details are PII-free (FR-051).
+ * is filtered by the resolved user id. The acting device's link row is upserted on first
+ * contact (the merge review IS the linking flow, T086–T091) — only a missing/blank
+ * {@code deviceId} is 403 {@code SYNC_UNKNOWN_DEVICE}. Logs and details are PII-free (FR-051).
  *
  * @author Stefan Schubert
  */
@@ -93,7 +96,7 @@ public class MergeServiceTest implements TestContainerVersions {
 
     @Container
     @ServiceConnection
-    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2);
+    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2).withDatabaseName("sabi");
 
     @Autowired
     MergeService mergeService;
@@ -115,6 +118,16 @@ public class MergeServiceTest implements TestContainerVersions {
 
     @Autowired
     AquariumRepository aquariumRepository;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
+
+    /** Independent of this test's transaction — commits, so the post-commit observer drain runs. */
+    private TransactionTemplate independentTx() {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
+        return template;
+    }
 
     @AfterAll
     static void cleanup() {
@@ -227,10 +240,23 @@ public class MergeServiceTest implements TestContainerVersions {
     }
 
     @Test
-    void candidatesRejectUnknownDevice() {
+    void candidatesUpsertDeviceLinkOnFirstContact() {
         UserEntity user = createTestUser("merge-device@example.com");
 
-        assertThatThrownBy(() -> mergeService.candidates(user.getEmail(), candidatesRequest("no-such-device")))
+        // The merge review IS the linking flow: a never-seen device is NOT 403 — its link row
+        // is upserted on first contact and the candidates are computed as usual (T086–T091).
+        SyncMergeCandidatesResponseTo response =
+                mergeService.candidates(user.getEmail(), candidatesRequest("fresh-device"));
+
+        assertThat(response.getCandidates()).isEmpty();
+        assertThat(deviceLinkRepository.findByUserIdAndDeviceId(user.getId(), "fresh-device")).isPresent();
+    }
+
+    @Test
+    void candidatesRejectBlankDevice() {
+        UserEntity user = createTestUser("merge-blank-device@example.com");
+
+        assertThatThrownBy(() -> mergeService.candidates(user.getEmail(), candidatesRequest("  ")))
                 .isInstanceOf(SyncApiException.class)
                 .satisfies(e -> {
                     SyncApiException ex = (SyncApiException) e;
@@ -240,11 +266,11 @@ public class MergeServiceTest implements TestContainerVersions {
     }
 
     @Test
-    void resolveRejectUnknownDevice() {
+    void resolveRejectBlankDevice() {
         UserEntity user = createTestUser("merge-resolve-device@example.com");
 
         assertThatThrownBy(() -> mergeService.resolve(user.getEmail(),
-                resolveRequest("no-such-device", resolution(TANK_LOCAL, TANK_SERVER, SyncMergeDecision.KEEP_BOTH))))
+                resolveRequest("   ", resolution(TANK_LOCAL, TANK_SERVER, SyncMergeDecision.KEEP_BOTH))))
                 .isInstanceOf(SyncApiException.class)
                 .satisfies(e -> {
                     SyncApiException ex = (SyncApiException) e;
@@ -390,13 +416,22 @@ public class MergeServiceTest implements TestContainerVersions {
 
     @Test
     void resolveKeepLocalTombstonesServerEntity() {
-        UserEntity user = createTestUser("merge-keeplocal@example.com");
-        link(user.getId(), "device-1");
-        recordCreate(user, "tank", TANK_SERVER, tankPayload("Reef", 200));
-        recordCreate(user, "tank", TANK_LOCAL, tankPayload("Reef", 400));
-        // Domain projection rows so the applier's delete is observable.
-        aquariumRepository.saveAndFlush(domainTank(user, TANK_SERVER, "Reef"));
-        aquariumRepository.saveAndFlush(domainTank(user, TANK_LOCAL, "Reef"));
+        // The whole fixture must COMMIT (REQUIRES_NEW, independent of this test's rolled-back
+        // transaction): the DomainChangeObserver records its create rows only in the post-commit
+        // drain, and the revision assertions below rely on those observer rows (fixture create =
+        // rev 2, the service's delete then takes MAX(revision) + 1 = rev 3). The change-log rows
+        // are committed in the SAME transaction so the drain's findMaxRevision sees them and
+        // assigns rev 2, not rev 1. The domain projection rows also make the applier's delete
+        // observable below.
+        UserEntity user = independentTx().execute(tx -> {
+            UserEntity u = createTestUser("merge-keeplocal@example.com");
+            link(u.getId(), "device-1");
+            recordCreate(u, "tank", TANK_SERVER, tankPayload("Reef", 200));
+            recordCreate(u, "tank", TANK_LOCAL, tankPayload("Reef", 400));
+            aquariumRepository.saveAndFlush(domainTank(u, TANK_SERVER, "Reef"));
+            aquariumRepository.saveAndFlush(domainTank(u, TANK_LOCAL, "Reef"));
+            return u;
+        });
 
         SyncMergeResolveResponseTo response = mergeService.resolve(user.getEmail(),
                 resolveRequest("device-1", resolution(TANK_LOCAL, TANK_SERVER, SyncMergeDecision.KEEP_LOCAL)));

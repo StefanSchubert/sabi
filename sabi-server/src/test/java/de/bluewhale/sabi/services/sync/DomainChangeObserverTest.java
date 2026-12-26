@@ -37,7 +37,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.MariaDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import tools.jackson.databind.JsonNode;
@@ -59,10 +58,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  * every create/update/delete of the five sync categories must produce a change-log entry
  * with the next per-entity revision and the canonical payload, so webclient changes reach
  * the app via {@code GET /changes}.
+ *
+ * <p><b>Not {@code @Transactional} on purpose:</b> the observer buffers its change-log rows and
+ * drains them only AFTER the domain transaction committed ({@link DomainChangeObserver}). A
+ * test-transaction rolled back by Spring at the end of each method would therefore never
+ * produce a change-log row to assert on. Isolation comes from the unique user per method and
+ * the random entity UUIDs — committed rows of one method never affect another.
  */
 @SpringBootTest
 @Tag("IntegrationTest")
-@Transactional
 @DirtiesContext
 public class DomainChangeObserverTest implements TestContainerVersions {
 

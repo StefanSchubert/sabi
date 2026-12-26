@@ -10,7 +10,6 @@ import jakarta.persistence.*;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
-import org.hibernate.annotations.SQLRestriction;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -21,6 +20,10 @@ import java.util.List;
  * Represents an invertebrate entry in a user's marine tank stock.
  * Soft-delete via deleted_at (set on aquarium cascade deletion).
  * Part of 006-invertebrate-tracking.
+ *
+ * <p>Soft-deleted rows (deletedAt set) are excluded by an explicit {@code deletedAt IS NULL}
+ * predicate in every repository query — the active provider is EclipseLink, which does not
+ * process Hibernate-specific annotations (e.g. the SQLRestriction annotation).
  *
  * @author Stefan Schubert
  */
@@ -34,7 +37,6 @@ import java.util.List;
 @Table(name = "invertebrate_stock", schema = "sabi")
 @Entity
 @EntityListeners(DomainChangeObserver.class)
-@SQLRestriction("deleted_at IS NULL")
 @Data
 @EqualsAndHashCode(exclude = {"user", "catalogueEntry", "waterSensitivities"}, callSuper = false)
 @ToString(exclude = {"user", "catalogueEntry", "waterSensitivities"})

@@ -39,14 +39,15 @@ before replying (reuse a value fetched earlier in the same session only if it is
 
 **MANDATORY: Before starting work on any module, read the SBOM to understand the current dependency landscape.**
 
-Each Maven module generates a CycloneDX SBOM during `mvn package`. The SBOM files are located at:
+Each Maven module generates a CycloneDX SBOM during `mvn package` (cyclonedx-maven-plugin,
+goal `makeAggregateBom`; output paths verified 2026-12-26). The SBOM files are located at:
 
-| Module           | SBOM Location                          |
-|------------------|----------------------------------------|
-| `sabi-server`    | `sabi-server/target/bom.json`          |
-| `sabi-webclient` | `sabi-webclient/target/bom.json`       |
-| `captcha`        | `captcha/target/bom.json`              |
-| `sabi-boundary`  | `sabi-boundary/target/bom.json`        |
+| Module           | SBOM Location                                              |
+|------------------|------------------------------------------------------------|
+| `sabi-server`    | `sabi-server/target/classes/META-INF/sbom/application.cdx.json`     |
+| `sabi-webclient` | `sabi-webclient/target/classes/META-INF/sbom/application.cdx.json`  |
+| `captcha`        | `captcha/target/classes/META-INF/sbom/application.cdx.json`         |
+| `sabi-boundary`  | `sabi-boundary/target/bom.json` (plus `target/bom.xml`)             |
 
 **Why read the SBOM:**
 - Understand which libraries and versions are actually in use (including transitive dependencies)
@@ -63,19 +64,21 @@ Each Maven module generates a CycloneDX SBOM during `mvn package`. The SBOM file
 **How to generate (if not yet present):**
 ```bash
 cd <module-dir> && mvn package -DskipTests | tee /tmp/mvn-build.out
-# SBOM written to target/bom.xml and target/bom.json
-# Then read: read_file target/bom.json (grep for "name" + "version" fields)
+# SBOM written to target/classes/META-INF/sbom/application.cdx.json (sabi-server,
+# sabi-webclient, captcha) or to target/bom.xml + target/bom.json (sabi-boundary)
+# Then read: read_file <SBOM path from table above> (grep for "name" + "version" fields)
 ```
 
 **How to read efficiently (key components to extract):**
 ```bash
-# Extract name+version pairs from bom.json
+# Extract name+version pairs from the module's SBOM (path per table above)
+SBOM=target/classes/META-INF/sbom/application.cdx.json   # sabi-boundary: target/bom.json
 python3 -c "
 import json, sys
-bom = json.load(open('target/bom.json'))
+bom = json.load(open(sys.argv[1]))
 for c in bom.get('components', []):
     print(c.get('name',''), c.get('version',''))
-" | grep -E "spring-boot|primefaces|eclipselink|joinfaces|jakarta" | tee /tmp/sbom-key-deps.out
+" "$SBOM" | grep -E "spring-boot|primefaces|eclipselink|joinfaces|jakarta" | tee /tmp/sbom-key-deps.out
 ```
 
 ---
@@ -603,6 +606,38 @@ updatable=false`). **Beide müssen beim Erzeugen neuer Kinder gesetzt werden.**
 
 ---
 
+## MariaDB TIMESTAMP Columns & Raw Batch Updates (MANDATORY)
+
+**Incident 2026-12-22 (see `INCIDENT.md`):** the V1_9_0_2 uuid backfill (`UPDATE ... SET
+uuid=... WHERE uuid IS NULL`) silently rewrote `measurement.measured_on` and
+`plague_record.observed_on` (plus `motd.publish_date`) to the migration timestamp on every
+legacy row. No app code and no intrusion were involved — a raw SQL write plus a hidden
+MariaDB default-behavior trap.
+
+**Mechanism:** with `explicit_defaults_for_timestamp=0` (the default on MariaDB 10.x, i.e.
+production), the first `TIMESTAMP` column of a table that is `NOT NULL` **without an explicit
+DEFAULT** silently becomes `DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`. Any raw
+batch `UPDATE` touching such a table (Flyway backfills, manual SQL) then stamps those columns
+with `NOW()` on every touched row — bypassing JPA, while `created_on`/`lastmod_on`/`optlock`
+stay untouched. The corruption is invisible to the application and leaves no audit trail.
+
+**Rules:**
+1. **Never define a `TIMESTAMP` column without an explicit DEFAULT in migrations.** Prefer
+   `DATETIME` for business-date columns (see `invertebrate_stock`, `coral_growth_history`) —
+   DATETIME has no implicit default/on-update semantics in any MariaDB version. Migration
+   `V1_10_0_2` converts the affected legacy columns to DATETIME.
+2. **Before writing any batch `UPDATE`/backfill migration**, audit the target tables' first
+   `TIMESTAMP` column for implicit or explicit `ON UPDATE CURRENT_TIMESTAMP` — via the
+   creating migration file and, when in doubt, `SHOW CREATE TABLE` against a 10.3-class
+   server.
+3. **Dev ≠ Prod here:** the dev database (MariaDB 12.x) defaults to
+   `explicit_defaults_for_timestamp=1`, so this trap does NOT reproduce in dev. Whenever a
+   schema-related behavior differs between dev and prod, compare
+   `SELECT @@explicit_defaults_for_timestamp;` first. (Upgrading the prod server alone does
+   NOT fix already-created tables — their definitions carry the attribute.)
+
+---
+
 ## Backend Security: Ownership Checks (MANDATORY)
 
 ### Principle: Every mutating operation MUST verify that the caller owns the affected record.
@@ -673,7 +708,7 @@ if (entity == null) {
 **NEVER** do this in a service method:
 ```java
 // ❌ INSECURE: loads by ID without ownership check
-Optional<FishEntity> fish = fishRepository.findById(fishId);
+Optional<TankFishStockEntity> fish = tankFishStockRepository.findById(fishId);
 ```
 
 **ALWAYS** do this:

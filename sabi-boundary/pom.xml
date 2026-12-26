@@ -12,7 +12,7 @@
 
     <groupId>de.bluewhale</groupId>
     <artifactId>sabi-boundary</artifactId>
-    <version>1.2.20</version>
+    <version>1.2.21</version>
     <packaging>jar</packaging>
     <description>
         Contains the DTOs and Utility classes which will be used by the server and client module.
@@ -41,17 +41,17 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <hibernate.validator.version>5.1.0.Final</hibernate.validator.version>
         <aspectj.version>1.5.4</aspectj.version>
-        <swagger.annotations.version>2.2.55</swagger.annotations.version>
+        <swagger.annotations.version>3.0.0</swagger.annotations.version>
         <jakarta.validation.version>3.1.1</jakarta.validation.version>
-        <jackson.annotations.version>2.22</jackson.annotations.version>
-        <jackson.databind.version>3.2.4</jackson.databind.version>
+        <jackson.annotations.version>2.23</jackson.annotations.version>
+        <jackson.databind.version>3.3.1</jackson.databind.version>
         <cyclonedx.maven.plugin.version>2.9.3</cyclonedx.maven.plugin.version>
         <owasp.plugin.version>13.0.0</owasp.plugin.version>
         <!-- NVD API Key: lokal und in CI via Umgebungsvariable NVD_API_KEY.
              Lokal: in ~/.zshrc exportieren  |  CI: GitHub Actions secret → env var NVD_API_KEY -->
         <nvd.api.key>${env.NVD_API_KEY}</nvd.api.key>
-        <maven.versions.plugin.version>2.23.0</maven.versions.plugin.version>
-        <maven-compiler-plugin.version>3.14.0</maven-compiler-plugin.version>
+        <maven.versions.plugin.version>2.26.0</maven.versions.plugin.version>
+        <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
         <buildhelper.maven.plugin.version>3.6.1</buildhelper.maven.plugin.version>
     </properties>
 

@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * behaviour.
  *
  * <p>Uses {@link AquariumEntity} as a representative of all {@code Auditable} subclasses
- * ({@code TankFishStockEntity}, {@code MeasurementEntity}, {@code FishEntity}, etc.).</p>
+ * ({@code TankFishStockEntity}, {@code MeasurementEntity}, etc.).</p>
  *
  * @author Stefan Schubert
  */
@@ -59,7 +59,7 @@ public class OptimisticLockingTest implements TestContainerVersions {
 
     @Container
     @ServiceConnection
-    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2);
+    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2).withDatabaseName("sabi");
 
     @Autowired
     private AquariumRepository aquariumRepository;

@@ -9,7 +9,6 @@ import de.bluewhale.sabi.services.sync.DomainChangeObserver;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
-import org.hibernate.annotations.SQLRestriction;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -21,18 +20,22 @@ import java.util.Set;
  * Renamed from FishEntity to TankFishStockEntity (002-fish-stock-catalogue).
  * The underlying table remains 'fish' for backward compatibility.
  *
+ * <p>Soft-deleted rows (deletedAt set) are excluded by an explicit {@code deletedAt IS NULL}
+ * predicate in every repository query — the active provider is EclipseLink, which does not
+ * process Hibernate-specific annotations (e.g. the SQLRestriction annotation).
+ *
  * @author Stefan Schubert
  */
 @NamedQueries({
         @NamedQuery(name = "TankFishStock.getUsersFish",
                 query = "SELECT f FROM TankFishStockEntity f " +
                         "WHERE f.id = :pFishId " +
-                        "AND :pUserId IN (SELECT a.user.id FROM AquariumEntity a WHERE a.id = f.aquariumId)")
+                        "AND :pUserId IN (SELECT a.user.id FROM AquariumEntity a WHERE a.id = f.aquariumId) " +
+                        "AND f.deletedAt IS NULL")
 })
 @Table(name = "fish", schema = "sabi")
 @Entity
 @EntityListeners(DomainChangeObserver.class)
-@SQLRestriction("deleted_at IS NULL")
 @Data
 @EqualsAndHashCode(exclude = {"user", "fishRoles"}, callSuper = false)
 public class TankFishStockEntity extends Auditable {

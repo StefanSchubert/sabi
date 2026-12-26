@@ -80,23 +80,6 @@ public class TestDataFactory {
         return aquariumEntity;
     }
 
-    public FishTo getTestFishTo(AquariumTo aquariumTo) {
-        FishTo fishTo = new FishTo();
-        fishTo.setAquariumId(aquariumTo.getId());
-        fishTo.setFishCatalogueId(1L);
-        fishTo.setNickname("Green Latern");
-        return fishTo;
-    }
-
-    public FishEntity getTestFishEntity(FishTo fishTo, Long aquariumId) {
-        FishEntity fishEntity = new FishEntity();
-        fishEntity.setAquariumId(aquariumId);
-        fishEntity.setFishCatalogueId(fishTo.getFishCatalogueId());
-        fishEntity.setNickname(fishTo.getNickname());
-        fishEntity.setId(TEST_FISH_ID);
-        return fishEntity;
-    }
-
 
     public NewRegistrationTO getNewRegistrationTO(String eMail) {
         NewRegistrationTO newRegistrationTO = new NewRegistrationTO();

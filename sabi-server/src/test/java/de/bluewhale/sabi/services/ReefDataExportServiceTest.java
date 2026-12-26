@@ -61,7 +61,7 @@ public class ReefDataExportServiceTest {
 
     @Container
     @ServiceConnection
-    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2);
+    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2).withDatabaseName("sabi");
 
     @Autowired
     private ReefDataExportService reefDataExportService;
@@ -75,8 +75,6 @@ public class ReefDataExportServiceTest {
     private MeasurementRepository measurementRepository;
     @MockitoBean
     private PlagueRecordEntityRepository plagueRecordRepository;
-    @MockitoBean
-    private FishRepository fishRepository;
     @MockitoBean
     private TreatmentRepository treatmentRepository;
     @MockitoBean
@@ -253,7 +251,6 @@ public class ReefDataExportServiceTest {
 
         // Stub empty lists for other sub-data
         given(plagueRecordRepository.findByAquarium_Id(aquarium.getId())).willReturn(Collections.emptyList());
-        given(fishRepository.findFishEntitiesByAquariumId(aquarium.getId())).willReturn(Collections.emptyList());
         given(treatmentRepository.findTreatmentEntitiesByAquariumId(aquarium.getId())).willReturn(Collections.emptyList());
 
         // When

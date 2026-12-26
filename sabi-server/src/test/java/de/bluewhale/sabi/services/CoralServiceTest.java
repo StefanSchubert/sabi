@@ -51,7 +51,7 @@ public class CoralServiceTest {
     @Container
     @ServiceConnection
     // This does the trick. Spring Autoconfigures itself to connect against this container data requests-
-    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2);
+    static MariaDBContainer<?> mariaDBContainer = new MariaDBContainer<>(MARIADB_12_2_2).withDatabaseName("sabi");
 
 
 // -------------------------- OTHER METHODS --------------------------
