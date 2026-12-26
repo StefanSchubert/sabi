@@ -19,9 +19,19 @@ re-tagging a test class — and keep it in sync with the changes.
 | `sabi-boundary`, `sabi-webclient`, `sabi-database` | no unit tests (boundary is exercised via server/webclient tests) | — |
 | `e2e/` | Playwright browser E2E against the Docker stack — separate toolchain, see `e2e/` | `npx playwright test` |
 
-There is **no root aggregator POM**; each module builds independently. CI
-(`.github/workflows/maven.yml`) runs `mvn -B test` per module — for `sabi-server`
-that means the **full suite** (all four categories) in one go.
+There is **no root aggregator POM**; each module builds independently. CI runs
+as four workflows (see `.github/workflows/README.md`):
+
+| Workflow | Trigger | What runs for `sabi-server` |
+|---|---|---|
+| `ci-fast.yml` | push / PR on `develop` | `mvn test -Dtest=DeveloperTestSuite,ServiceTestSuite` (both fast suites in one call) + captcha `mvn test` |
+| `ci-nightly.yml` | daily schedule on `develop` + manual dispatch | `mvn test -Dtest=ModuleTestSuite` and `mvn test -Dtest=IntegrationTestSuite` (separate calls) + captcha `mvn test`; checks out `develop` explicitly |
+| `ci-main.yml` | push / PR on `main` | `mvn test` — the **full suite** (all four categories, every class once) + captcha `mvn test` |
+| `security-dependency-check.yml` | weekly schedule + manual dispatch (branch choice) | OWASP dependency checks only, no tests |
+
+All sabi-server invocations in CI additionally pass
+`-Dsabi.surefire.forkCount=2` (see §5) and compile the modules per module as in
+the old single workflow.
 
 ---
 
@@ -165,11 +175,17 @@ repositories + real chglog table: `ChangeLogBackfillServiceTest`,
 
 Configured in `sabi-server/pom.xml` (Surefire 3.7.0):
 
-- **`forkCount=6`, `reuseForks=true`** — Surefire starts 6 JVMs and distributes
-  the test classes across them. Each fork that needs it starts **its own MariaDB
-  Testcontainer** and its **own Spring context**, so the per-class container and
-  context churn overlaps across forks. The full suite runs in ≈ 2–4 min instead
-  of 10+ minutes serially.
+- **`forkCount`, `reuseForks=true`** — Surefire starts the configured number of
+  JVMs and distributes the test classes across them. Each fork that needs it
+  starts **its own MariaDB Testcontainer** and its **own Spring context**, so the
+  per-class container and context churn overlaps across forks. With the default
+  of 6 forks the full suite runs in ≈ 2–4 min instead of 10+ minutes serially.
+  The fork count is a pom property (`sabi.surefire.forkCount`, default **6** for
+  local development — the 12 GB Colima VM setting, measured green). **CI passes
+  `-Dsabi.surefire.forkCount=2` explicitly**, because GitHub-hosted runners have
+  just 2 vCPU / 7 GB RAM; six forks × (heap capped 2 GB + MariaDB container)
+  would OOM/oversaturate them. The JVM heap caps below are identical everywhere —
+  only the fork count differs, and only where CI says so.
 - **JVM memory is capped**: `-Xmx2g -XX:MaxMetaspaceSize=1g` in `argLine`.
   Without the cap each fork would default to ~¼ of host RAM (8 GB) and several
   forks together would exhaust the machine.

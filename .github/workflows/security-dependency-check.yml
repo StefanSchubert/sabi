@@ -1,0 +1,125 @@
+# Security – OWASP Dependency Check (eigenständiger Workflow)
+#
+# Dieser Workflow ist die EINZIGE Stelle, in der OWASP Dependency Checks laufen.
+# Die Build-/Test-Workflows (ci-fast, ci-nightly, ci-main) machen KEINE NVD-Downloads
+# und benötigen KEIN NVD_API_KEY.
+#
+# Triggers:
+#   - schedule: montags 06:00 UTC (wöchentlicher Rhythmus)
+#   - workflow_dispatch: manuell, mit Branch-Auswahl (develop | main, Default: develop)
+#
+# WICHTIG: GitHub startet geplante Workflows auf dem DEFAULT-Branch. Der Checkout
+# wählt daher explizit den zu prüfenden Branch: bei schedule immer `develop`,
+# bei manuellem Start den ausgewählten Branch aus dem Dispatch-Input.
+#
+# Geeignet insbesondere nach Dependency-Versionserhöhungen: einfach manuell
+# starten, Branch wählen, ohne Commit/Push.
+#
+# Module: dieselbe Abdeckung wie in der bisherigen maven.yml – captcha,
+# sabi-boundary, sabi-server, sabi-webclient, sabi-database. Das DevOps-Helper
+# devops/GenericPiMetricsEndpoint wurde in der alten Pipeline nur kompiliert,
+# nie OWASP-geprüft, und bleibt bewusst hier draußen.
+#
+# Suppression-Dateien und CVSS-Schwelle (failBuildOnCVSS=7) bleiben unverändert
+# in den jeweiligen pom.xml-Profilen (Profil `owasp-check`).
+
+name: Security – OWASP Dependency Check
+
+on:
+  schedule:
+    # Wöchentlich, montags 06:00 UTC.
+    - cron: '0 6 * * 1'
+  # Manueller Start: Actions → Security – OWASP Dependency Check → Run workflow.
+  # Der gewählte Branch wird unten explizit ausgecheckt und geprüft.
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Branch, der ausgecheckt und geprüft werden soll'
+        type: choice
+        default: develop
+        options:
+          - develop
+          - main
+
+permissions:
+  contents: read
+
+# Ein laufender Scan soll nicht durch einen zweiten abgebrochen werden
+# (NVD-Downloads wären sonst zweimal verschwendet); neuer Runs wartet.
+concurrency:
+  group: security-dependency-check-${{ github.event_name == 'workflow_dispatch' && inputs.branch || 'develop' }}
+  cancel-in-progress: false
+
+jobs:
+  owasp-check:
+    name: OWASP Dependency Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      # NVD_API_KEY kommt ausschließlich aus den GitHub Secrets – wird nie geloggt.
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+      # OSS Index deaktiviert: Migration zu Sonatype Guide am 28.04.2026 noch ausstehend,
+      # OWASP Plugin unterstützt neuen Endpunkt noch nicht. NVD ist primäre CVE-Quelle.
+      DEPENDENCY_CHECK_DATA_DIRECTORY: ${{ github.workspace }}/.dependency-check
+
+    steps:
+      # Branch-Auswahl: workflow_dispatch → ausgewählter Branch,
+      # schedule → immer develop (Default-Branch des Workflows ist irrelevant).
+      - name: Checkout branch under audit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.branch || 'develop' }}
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'corretto'
+
+      # maven repo cache save and restore
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-
+
+      # OWASP Dependency Check / NVD cache (gleiche Key-Schemata wie zuvor)
+      - uses: actions/cache@v6
+        with:
+          path: .dependency-check
+          key: ${{ runner.os }}-owasp-nvd
+
+      # sabi-server kompiliert gegen de.bluewhale:sabi-boundary aus ~/.m2
+      # (kein Reactor) – daher zuerst die aktuelle Boundary-Version installieren.
+      - name: SABI-Boundary install locally for dependent builds
+        run: cd sabi-boundary; mvn -B install --file pom.xml
+
+      # Die Checks laufen pro Modul als eigener Schritt: Fehlschlägt ein Check
+      # (CVSS >= 7), stoppt der Workflow an dieser Stelle und das Log zeigt
+      # eindeutig, welches Modul betroffen ist. Suppressionen/CVSS-Schwelle aus
+      # den pom.xml-Profilen bleiben unverändert in Kraft.
+      - name: CAPTCHA OWASP Dependency Check
+        run: cd captcha; mvn -B verify -P owasp-check -DskipTests --file pom.xml
+      - name: SABI-Boundary OWASP Dependency Check
+        run: cd sabi-boundary; mvn -B verify -P owasp-check -DskipTests --file pom.xml
+      - name: SABI-Server OWASP Dependency Check
+        run: cd sabi-server; mvn -B verify -P owasp-check -DskipTests --file pom.xml
+      - name: SABI-Webclient OWASP Dependency Check
+        run: cd sabi-webclient; mvn -B verify -P owasp-check -DskipTests --file pom.xml
+      - name: SABI-Database OWASP Dependency Check
+        run: cd sabi-database; mvn -B verify -P owasp-check -DskipTests --file pom.xml
+
+      # Bericht pro Modul: target/dependency-check-report.html. Wird auch bei
+      # Fehlschlag hochgeladen (if: always), damit der failing-Run nachvollziehbar
+      # bleibt. Aufbewahrung 14 Tage – Reports enthalten CVE-Daten, die begrenzt
+      # archiviert werden sollten.
+      - name: Upload dependency-check reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: owasp-dependency-reports
+          path: '**/target/dependency-check-report.html'
+          if-no-files-found: ignore
+          retention-days: 14

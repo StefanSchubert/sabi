@@ -1,23 +1,136 @@
 # CI/CD Pipeline – Dokumentation
 
-## Überblick
+Die Pipeline besteht aus **vier** eigenständigen Workflows. Die Build-/Test-Workflows
+sind strikt getrennt vom Security-Workflow: OWASP Dependency Checks laufen **nur**
+in `security-dependency-check.yml`, die Build-/Test-Workflows machen keine NVD-Downloads
+und brauchen kein `NVD_API_KEY`.
 
-Die Pipeline besteht aus zwei Jobs:
+| Workflow | Branch | Trigger | Testumfang | Zweck |
+|---|---|---|---|---|
+| `ci-fast.yml` | `develop` | Push, PR → `develop` | DeveloperTestSuite + ServiceTestSuite (ein Maven-Call), CAPTCHA, Kompilation aller Module | Schnelles Feedback bei jedem Push/PR – läuft ohne Docker |
+| `ci-nightly.yml` | `develop` (explizit ausgecheckt) | Schedule: täglich 02:30 UTC, `workflow_dispatch` (manual) | ModuleTestSuite + IntegrationTestSuite (getrennte Calls), CAPTCHA, Docker/Testcontainers | Aufwendige Integrationstests zu ruhiger Tageszeit + manuell jederzeit |
+| `ci-main.yml` | `main` | Push, PR → `main` | Vollständiges `mvn test` (alle vier Kategorien, jede Klasse einmal), CAPTCHA, Kompilation aller Module | Vollständige Qualitätsschranke für `main` |
+| `security-dependency-check.yml` | wählbar: `develop` (Default) / `main` | Schedule: montags 06:00 UTC, `workflow_dispatch` (mit Branch-Auswahl) | OWASP Dependency Check für captcha, sabi-boundary, sabi-server, sabi-webclient, sabi-database | Vulnerability-Scan (CVSS-Schwelle 7) ohne Testlauf |
 
-| Job | Zweck |
-|-----|-------|
-| `build` | Kompiliert alle Module + OWASP Dependency Check für alle Module |
-| `test` | Führt Unit-Tests für CAPTCHA, sabi-boundary und sabi-server aus |
+Zusätzlich existiert unverändert `codeql-analysis.yml` (CodeQL-Scan auf `main`,
+donnerstags 18:23 UTC) – sie wird von dieser Umstellung nicht berührt.
+
+Details zu Testkategorien und Maven-Aufrufen: `TEST_ARCHITECTURE.md`
+(Single Source of Truth).
+
+---
+
+## A. `ci-fast.yml` – Fast Feedback auf `develop`
+
+**Trigger:** Push auf `develop`, Pull Requests mit Zielbranch `develop`.
+
+**Ablauf (ein Job, sequenziell):**
+1. CAPTCHA-Tests (`cd captcha && mvn -B test`)
+2. `sabi-boundary` lokal installieren (`mvn -B install`) – **erforderlich**, weil
+   `sabi-server` und `sabi-webclient` den Artifact `de.bluewhale:sabi-boundary`
+   aus `~/.m2` auflösen, nicht aus einem Reactor-Build.
+3. SABI-Server Fast Suites in **einem** Maven-Aufruf:
+   `mvn -B test "-Dtest=DeveloperTestSuite,ServiceTestSuite" -Dsabi.surefire.forkCount=2`
+   – beide Suiten sind ohne Docker ausführbar (reine Unit-/Mockito-Tests).
+4. `sabi-webclient` kompilieren (`mvn -B compile`).
+5. DevOps-Helper `devops/GenericPiMetricsEndpoint` kompilieren.
+
+**Concurrency:** `cancel-in-progress: true` – neue Pushes auf denselben Branch
+ersetzen den laufenden Lauf (schnellerer Feedback, keine redundanten Runs).
+
+**Timeout:** 25 min.
+
+## B. `ci-nightly.yml` – Nightly Integration auf `develop`
+
+**Trigger:**
+- `schedule`: täglich **02:30 UTC** (`cron: '30 2 * * *'`)
+- `workflow_dispatch`: manueller Start über die Actions-Oberfläche.
+
+**Wichtig – Branch-Auswahl:** GitHub startet geplante Workflows immer auf dem
+Default-Branch (bzw. dessen Workflow-Definition). Der Checkout ist daher
+explizit auf `ref: develop` gepinnt: **Sowohl Schedule- als auch manuelle
+Läufe testen immer den aktuellen develop-Stand.**
+
+**Manuell starten:** Actions → *CI – Nightly Integration (develop)* →
+*Run workflow*. Braucht keinen Branch-Input, keine Commits.
+
+**Ablauf (ein Job):**
+1. Sanitätscheck `docker info` – schlägt sofort fehl, wenn der Runner kein
+   Docker hat (Fail vor dem teuren Testlauf).
+2. `sabi-boundary` lokal installieren.
+3. CAPTCHA-Tests.
+4. `mvn -B test "-Dtest=ModuleTestSuite" -Dsabi.surefire.forkCount=2`
+   (15 Klassen, echter Spring-Web-Context + ein MariaDB-Testcontainer je Fork)
+5. `mvn -B test "-Dtest=IntegrationTestSuite" -Dsabi.surefire.forkCount=2`
+   (37 Klassen, echte MariaDB/EclipseLink/Flyway via Docker)
+
+**Warum getrennte Aufrufe (nicht ein Call mit zwei Suits)?** Ein Fehlschlag
+bleibt im Log eindeutig einer Suite zugeordnet, und ein Fehler der Module/API-Suite
+blockiert die Integration-Suite nicht.
+
+**Docker/Testcontainers:** Die `ubuntu-latest`-Runner haben Docker Engine
+vorinstalliert und laufen. Testcontainers (MariaDB 12.2.2, gepinnt in
+`util.TestContainerVersions`) funktioniert ohne zusätzliche Schritte; der im Pom
+gesetzte `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock` ist der
+korrekte Pfad dort.
+
+**Concurrency:** `cancel-in-progress: false` – Nightly-Runs sollen zu Ende laufen;
+Timeout: 60 min.
+
+## C. `ci-main.yml` – Qualitätsschranke auf `main`
+
+**Trigger:** Push auf `main`, Pull Requests mit Zielbranch `main`.
+
+**Ablauf (ein Job):**
+1. Sanitätscheck `docker info`
+2. CAPTCHA-Tests
+3. `sabi-boundary` lokal installieren
+4. **Vollständige Suite:** `cd sabi-server && mvn -B test -Dsabi.surefire.forkCount=2`
+   – alle 62 Test-Klassen, jede genau einmal, alle vier Kategorien
+   (`mvn test` = Full Suite nach TEST_ARCHITECTURE.md §3)
+5. `sabi-webclient` + GenericPiMetricsEndpoint kompilieren
+
+**Kein OWASP-Check hier** – siehe `security-dependency-check.yml` unten.
+**Concurrency:** `cancel-in-progress: false` (Quality Gate – Läufe sollen zu Ende laufen);
+Timeout: 60 min.
+
+## D. `security-dependency-check.yml` – OWASP Dependency Check (eigenständig)
+
+**Trigger:**
+- `schedule`: **montags 06:00 UTC** (`cron: '0 6 * * 1'`) → prüft immer `develop`.
+- `workflow_dispatch`: manueller Start **mit Branch-Auswahl**
+  (`develop` | `main`, Default: `develop`).
+
+**Manuell starten (z. B. nach Dependency-Versionserhöhung):**
+Actions → *Security – OWASP Dependency Check* → *Run workflow* → Branch wählen.
+Kein Push oder Commit erforderlich. Der gewählte Workflow-Branch wird **explizit
+ausgecheckt** (Schedule läuft auf dem Default-Branch, daher Pinning `ref`).
+
+**Geprüfte Module:** captcha, sabi-boundary, sabi-server, sabi-webclient,
+sabi-database – dieselbe Abdeckung wie in der alten `maven.yml`.
+Das DevOps-Helper `devops/GenericPiMetricsEndpoint` wurde dort nur kompiliert
+und nie OWASP-geprüft; es wird auch hier nicht geprüft.
+
+**Ablauf (ein Job):**
+1. `sabi-boundary` lokal installieren (damit `sabi-server` mit der
+    aktuellen Boundary-Version kompiliert).
+2. Pro Modul: `mvn -B verify -P owasp-check -DskipTests` – ein eigener
+    Schritt pro Modul, damit bei Fehlschlag (CVSS ≥ 7) eindeutig das
+    betroffene Modul im Log steht. Suppression-Dateien und CVSS-Schwelle
+    (`failBuildOnCVSS=7`) bleiben unverändert in den Pom-Profilen `owasp-check`.
+3. Am Ende: Artifact `owasp-dependency-reports` mit allen
+    `target/dependency-check-report.html` (14 Tage Aufbewahrung, wird
+    auch bei Fehlschlag hochgeladen).
+**Fehler:** Bei CVSS ≥ 7 schlägt der jeweilige Maven-Call fehl, und damit der
+Workflow-Branch auf Workflow (rot). Der `NVD_API_KEY` wird **nie** in Logs ausgegeben.
 
 ---
 
 ## Benötigte GitHub Secrets
 
-Folgende Secrets müssen im Repository unter **Settings → Secrets and variables → Actions** hinterlegt sein:
-
-| Secret | Beschreibung | Registrierung |
+| Secret | Funktion | Wer benötigt es |
 |--------|-------------|---------------|
-| `NVD_API_KEY` | API-Key für die NVD (National Vulnerability Database) | https://nvd.nist.gov/developers/request-an-api-key |
+| `NVD_API_KEY` | API-Key für die NVD (National Vulnerability Database) | **nur** `security-dependency-check.yml` |
 
 > **OSS Index deaktiviert (Stand: April 2026)**
 > Sonatype OSS Index migriert am **28.04.2026** zu Sonatype Guide. Das OWASP
@@ -27,12 +140,15 @@ Folgende Secrets müssen im Repository unter **Settings → Secrets and variable
 > Nach der vollständigen Migration kann OSS Index / Sonatype Guide wieder aktiviert werden –
 > dann wird ein weiterer Secret (`SONATYPE_GUIDE_TOKEN`) benötigt.
 
+Die Build-/Test-Workflows (ci-fast, ci-nightly, ci-main) brauchen **keine** Secrets.
+
 ---
 
 ## Lokale Entwicklungsumgebung einrichten
 
 Damit lokal und in der Pipeline **identisch** gearbeitet wird, werden dieselben Credentials
-als Shell-Umgebungsvariablen gesetzt.
+als Shell-Umgebungsvariablen gesetzt (relevant für lokale OWASP-Checks via Profil
+`owasp-check`).
 
 ### 1. Umgebungsvariablen in `~/.zshrc` eintragen
 
@@ -42,7 +158,7 @@ als Shell-Umgebungsvariablen gesetzt.
 export NVD_API_KEY="<dein-nvd-api-key>"
 
 # Variablen auch für GUI-Apps (IntelliJ via Dock/Launchpad) bereitstellen.
-# launchctl setenv wird bei JEDER neuen Terminal-Session ausgeführt.
+# launchctl setenv wird bei jeder neuen Terminal-Session ausgeführt.
 launchctl setenv NVD_API_KEY "$NVD_API_KEY"
 # ────────────────────────────────────────────────────────────────────
 ```
@@ -98,26 +214,26 @@ done
 ## Funktionsweise der Credential-Auflösung
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    NVD_API_KEY                              │
-├──────────────────────┬──────────────────────────────────────┤
-│ Lokal                │ GitHub Actions                       │
-│ ~/.zshrc             │ secrets.NVD_API_KEY                  │
-│ export NVD_API_KEY=… │ → env: NVD_API_KEY                   │
-│ launchctl setenv …   │                                      │
-└──────────┬───────────┴──────────────┬───────────────────────┘
-           │                          │
-           ▼                          ▼
-   Prozess-Umgebung (env)
+┌─────────────────────────────────────────────────────┐
+│                    NVD_API_KEY                      │
+├──────────────────────┬───────────────────────────────┤
+│ Lokal                │ GitHub Actions                │
+│ ~/.zshrc             │ secrets.NVD_API_KEY           │
+│ export NVD_API_KEY=… │ → env: NVD_API_KEY            │
+│ launchctl setenv …   │ (nur Security-Workflow)       │
+└──────────┬────────────┴───────────────┬─────────────┘
+           │                            │
+           ▼                            ▼
+    Prozess-Umgebung (env)
            │
            ▼
-   pom.xml <properties>:  <nvd.api.key>${env.NVD_API_KEY}</nvd.api.key>
+pom.xml <properties>:  <nvd.api.key>${env.NVD_API_KEY}</nvd.api.key>
            │
            ▼
-   Plugin-Config:  <nvdApiKey>${nvd.api.key}</nvdApiKey>
+Plugin-Config:  <nvdApiKey>${nvd.api.key}</nvdApiKey>
            │
            ▼
-   dependency-check-maven → NVD API ✅
+dependency-check-maven → NVD API ✅
 ```
 
 ---
@@ -133,7 +249,51 @@ Normaler Build:   mvn compile              → kein OWASP Check
 OWASP explizit:   mvn verify -P owasp-check → OWASP Check läuft
 ```
 
-In der Pipeline wird der Check einmalig pro Modul im `build`-Job ausgeführt.
+In der Pipeline wird der Check **nur** im eigenständigen `security-dependency-check.yml`
+ausgeführt (wöchentlich montags 06:00 UTC + manuell). Die Build-/Test-Workflows
+(ci-fast, ci-nightly, ci-main) enthalten **keine** OWASP-Schritte mehr.
+
+---
+
+## Caches und Ressourcen
+
+### Maven-Cache (alle vier Workflows, identisch)
+
+| Cache | Pfad | Key |
+|---|---|---|
+| Maven-Repository | `~/.m2/repository` | `${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}`, Restore-Key `${{ runner.os }}-maven-` |
+| OWASP / NVD-Daten (nur Security-Workflow) | `.dependency-check` | `${{ runner.os }}-owasp-nvd` |
+
+`DEPENDENCY_CHECK_DATA_DIRECTORY` ist im Security-Workflow auf
+`${{ github.workspace }}/.dependency-check` gesetzt – damit wird der NVD-Cache
+zwischen Läufen (wöchentlich, manuell) wiederverwendet und der teure
+Datenbank-Download
+entfällt ab dem zweiten Lauf.
+
+### Test-Parallelisierung (forkCount)
+
+- **Lokal:** Default im `sabi-server/pom.xml`: `sabi.surefire.forkCount=6`
+  (12-GB-Colima-VM, gemessen grün). Heap-Cap `-Xmx2g` / Metaspace `1g` bleibt überall identisch.
+- **CI:** Die Workflows geben explizit `-Dsabi.surefire.forkCount=2` an, weil
+  GitHub-hosted Runner nur 2 vCPU / 7 GB RAM haben. Details + Begründung:
+  `TEST_ARCHITECTURE.md` §5.
+
+### Timeouts und Concurrency
+
+| Workflow | `timeout-minutes` | Concurrency-Gruppe | `cancel-in-progress` |
+|---|---|---|---|
+| ci-fast | 25 | `ci-fast-${{ github.workflow }}-${{ github.ref }}` | true |
+| ci-nightly | 60 | `ci-nightly-develop` | false |
+| ci-main | 60 | `ci-main-${{ github.workflow }}-${{ github.ref }}` | false |
+| security-dependency-check | 60 | `security-dependency-check-${branch}` | false |
+
+Rationale: Fast-Feedback-Läufe dürfen durch neuere Pushes ersetzt werden;
+Nightly-, Main- und Security-Läufe sollen zu Ende laufen und verlässliche Resultate liefern.
+
+### Permissions
+
+Alle Workflows deklarieren `permissions: contents: read` (Minimum für Checkout);
+keine Workflow braucht Schreibrechte auf den `GITHUB_TOKEN`.
 
 ---
 
@@ -148,4 +308,4 @@ In der Pipeline wird der Check einmalig pro Modul im `build`-Job ausgeführt.
 Sobald das `dependency-check-maven` Plugin Sonatype Guide unterstützt:
 1. `<ossIndexAnalyzerEnabled>false</ossIndexAnalyzerEnabled>` aus allen `pom.xml` entfernen
 2. Sonatype Guide Token als `SONATYPE_GUIDE_TOKEN` in GitHub Secrets hinterlegen
-3. Workflow und `pom.xml` entsprechend aktualisieren
+3. Security-Workflow und `pom.xml` entsprechend aktualisieren

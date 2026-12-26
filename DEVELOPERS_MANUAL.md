@@ -76,7 +76,10 @@ are based upon arc42 templates.
 ### Current Code-Quality State
 
 [![CodeQL](https://github.com/StefanSchubert/sabi/actions/workflows/codeql-analysis.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/codeql-analysis.yml)
-[![Java CI with Maven](https://github.com/StefanSchubert/sabi/actions/workflows/maven.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/maven.yml)
+[![CI – Fast Feedback (develop)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-fast.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-fast.yml)
+[![CI – Nightly Integration (develop)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-nightly.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-nightly.yml)
+[![CI – Full Tests (main)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-main.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/ci-main.yml)
+[![Security – OWASP Dependency Check](https://github.com/StefanSchubert/sabi/actions/workflows/security-dependency-check.yml/badge.svg)](https://github.com/StefanSchubert/sabi/actions/workflows/security-dependency-check.yml)
 
 ----
 

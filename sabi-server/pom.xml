@@ -53,6 +53,12 @@
         <mapstruct.version>1.7.0</mapstruct.version>
         <mariadb.java.client.version>4.0.0</mariadb.java.client.version>
         <maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
+        <!-- Surefire fork count: 6 is the local default (12 GB Colima VM, measured
+             green 2026-12-26, see TEST_ARCHITECTURE.md §5). GitHub-hosted runners
+             have only 2 vCPU / 7 GB RAM, so the CI workflows pass
+             -Dsabi.surefire.forkCount=2 explicitly. Local development keeps 6 unless
+             this property is overridden. -->
+        <sabi.surefire.forkCount>6</sabi.surefire.forkCount>
         <cyclonedx.maven.plugin.version>2.9.3</cyclonedx.maven.plugin.version>
         <owasp.plugin.version>13.0.0</owasp.plugin.version>
         <!-- NVD API Key: lokal und in CI via Umgebungsvariable NVD_API_KEY.
@@ -467,11 +473,16 @@
                     </argLine>
                     <!-- Parallel test forks: each fork gets its own MariaDB Testcontainer + its
                          own Spring context, so the per-class container/context churn that used to
-                         run serially now overlaps across forks. 6 × (2 GB heap + ~0.5 GB MariaDB
-                         in the 12 GB Colima VM) fits the machine comfortably (measured green
-                         2026-12-26). JVM heap is capped (default 1/4 of RAM = 8 GB per fork
-                         would exhaust the host with several forks). -->
-                    <forkCount>6</forkCount>
+                         run serially now overlaps across forks. The default 6 × (2 GB heap +
+                         ~0.5 GB MariaDB in the 12 GB Colima VM) fits a local machine comfortably
+                         (measured green 2026-12-26). JVM heap is capped (default 1/4 of RAM =
+                         8 GB per fork would exhaust the host with several forks).
+
+                         CI (GitHub-hosted runners: 2 vCPU / 7 GB RAM) lowers the fork count
+                         deliberately via -Dsabi.surefire.forkCount=2 (see .github/workflows/
+                         ci-fast.yml, ci-nightly.yml, ci-main.yml and TEST_ARCHITECTURE.md §5).
+                         The heap/metaspaces caps stay the same everywhere. -->
+                    <forkCount>${sabi.surefire.forkCount}</forkCount>
                     <reuseForks>true</reuseForks>
                     <useSystemClassLoader>true</useSystemClassLoader>
                     <environmentVariables>
