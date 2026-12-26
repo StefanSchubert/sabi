@@ -56,7 +56,7 @@ import static org.mockito.BDDMockito.given;
 @SpringBootTest
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Tag("ServiceTest")
+@Tag("IntegrationTest") // real Spring context + MariaDB Testcontainer → integration by technical prerequisites (see TEST_ARCHITECTURE.md)
 public class ReefDataExportServiceTest {
 
     @Container

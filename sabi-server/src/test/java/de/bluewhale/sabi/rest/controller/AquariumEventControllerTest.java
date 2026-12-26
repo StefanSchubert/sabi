@@ -48,7 +48,7 @@ import static org.mockito.Mockito.verify;
 @Testcontainers
 @Tag("ModuleTest")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-public class AquariumEventControllerIT extends CommonTestController {
+public class AquariumEventControllerTest extends CommonTestController {
 
     private static final String USER_A_EMAIL = "usera.events@bluewhale.de";
     private static final String USER_B_EMAIL = "userb.events@bluewhale.de";

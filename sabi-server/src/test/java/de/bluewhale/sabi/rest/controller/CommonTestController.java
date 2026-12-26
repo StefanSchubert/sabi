@@ -45,12 +45,13 @@ public abstract class CommonTestController {
 	protected TestDataFactory testDataFactory = TestDataFactory.getInstance();
 
 	/*
-     	NOTICE This Testclass initializes a Testcontainer to satisfy the
-        Spring Boot Context Initialization of JPAConfig. In fact we don't rely here on the
-        Database level, as for test layer isolation we completely mock the repositories here.
-        The Testcontainer is just needed to satisfy the Spring Boot Context Initialization.
-        In future this Testclass might be refactored to be able to run without spring context,
-        but for now we keep it as it is.
+     	NOTICE This Testclass initializes a MariaDB Testcontainer solely to satisfy the
+        Spring Boot context initialization of JPAConfig. We do not rely on the database
+        itself: for test-layer isolation all repositories are mocked (see each concrete
+        controller test). This is a deliberate, documented deviation from the Module/API
+        category target (no infrastructure dependencies) -- keeping the full web context
+        tests security filters, JWT handling and (de)serialization for real. See
+        TEST_ARCHITECTURE.md, section "Module/API", before touching this class.
     */
 
 	@Container

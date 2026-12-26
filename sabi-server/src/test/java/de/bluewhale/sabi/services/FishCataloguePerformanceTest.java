@@ -43,6 +43,7 @@ import static org.mockito.BDDMockito.given;
 @SpringBootTest
 @Testcontainers
 @Tag("performance")
+@Tag("IntegrationTest") // real Spring context + MariaDB Testcontainer (see TEST_ARCHITECTURE.md); "performance" marks the purpose
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class FishCataloguePerformanceTest {
 

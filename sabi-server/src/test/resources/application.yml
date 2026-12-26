@@ -20,7 +20,7 @@ logging:
     org:
       springframework:
         transaction:
-          interceptor: TRACE
+          interceptor: INFO
         security: DEBUG
 management:
   endpoint:

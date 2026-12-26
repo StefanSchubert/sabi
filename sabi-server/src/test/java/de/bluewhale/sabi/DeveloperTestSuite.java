@@ -9,14 +9,20 @@ import org.junit.platform.suite.api.IncludeTags;
 import org.junit.platform.suite.api.SelectPackages;
 import org.junit.platform.suite.api.Suite;
 
+/**
+ * Fast-feedback category: pure unit tests without external systems.
+ * No Spring context, no database, no Testcontainers, no Docker required —
+ * runs in seconds and needs no infrastructure at all.
+ *
+ * <p>See {@code TEST_ARCHITECTURE.md} in the repository root for the category
+ * definitions and how to run this suite: {@code mvn test -Dtest=DeveloperTestSuite}.
+ */
 @Suite
-@SelectPackages({"de.bluewhale.sabi",
-		"de.bluewhale.sabi.persistence",
-		"de.bluewhale.sabi.rest.controller",
-		"de.bluewhale.sabi.services",
-		"de.bluewhale.sabi.security",
-		"de.bluewhale.sabi.scheduler"})
+// Root package: all sabi test code lives below de.bluewhale.sabi, and the tag
+// filter selects only the Developer-Test members, so no sub-package needs to
+// be listed here (a new package is covered automatically).
+@SelectPackages("de.bluewhale.sabi")
 @IncludeTags("DeveloperTest")
 public class DeveloperTestSuite {
-	// Diese Klasse bleibt leer. Sie dient nur als Halter für die obigen Annotationen
+	// This class stays empty. It only holds the annotations above.
 }

@@ -44,7 +44,7 @@ import static org.springframework.test.util.AssertionErrors.*;
 @SpringBootTest
 @Testcontainers
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@Tag("ServiceTest")
+@Tag("IntegrationTest") // real Spring context + MariaDB Testcontainer → integration by technical prerequisites (see TEST_ARCHITECTURE.md)
 @DirtiesContext
 public class MeasurementServiceTest {
 

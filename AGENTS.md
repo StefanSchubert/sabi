@@ -210,11 +210,19 @@ useful as fallbacks (both verified in this repo on 2026-12-21, UTF-8 round-trip 
 > **Before starting any backend work, read [`DEVELOPERS_MANUAL.md`](./DEVELOPERS_MANUAL.md) in the
 > repository root.** It is the authoritative reference for:
 > - EclipseLink javaagent setup (required for IDE test runs and the Spring Boot run-config)
+>   + Mockito javaagent for IDE test runner configs (Maven/Surefire picks both up automatically)
 > - JUnit test rules: always create test users via `UserRepository` in `@BeforeEach` — never use
 >   hardcoded IDs that reference non-existent rows in the Testcontainer DB
 > - EclipseLink L1 cache pitfalls in repository tests (`em.clear()` after `saveAndFlush()`)
 > - Flyway migration rules (no hardcoded schema prefix, immutable existing scripts)
 > - Docker redeploy checklist
+>
+> **Before adding, moving or re-tagging any test class, read [`TEST_ARCHITECTURE.md`](./TEST_ARCHITECTURE.md)
+> in the repository root.** It defines the four test categories (Developer / Module-API /
+> Service-Component / Integration), assigns every test class to a category and documents how
+> to run a single suite (`mvn test -Dtest=DeveloperTestSuite` etc.). Key rules: name every
+> new test class `...Test` (never `...IT` — no Failsafe plugin exists, so ITs would silently
+> never run under Maven) and give it exactly one category `@Tag`.
 
 - MacBook CLI with **BSD Unix tools** (not GNU) → different syntax!
   - `sed -i ''` instead of `sed -i` (BSD sed requires an empty extension argument)

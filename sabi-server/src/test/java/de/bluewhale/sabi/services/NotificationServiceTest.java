@@ -29,7 +29,7 @@ import static org.springframework.test.util.AssertionErrors.fail;
 @SpringBootTest
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Tag("ServiceTest")
+@Tag("IntegrationTest") // real Spring context + MariaDB Testcontainer → integration by technical prerequisites (see TEST_ARCHITECTURE.md)
 public class NotificationServiceTest {
 
         /*
