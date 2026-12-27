@@ -33,7 +33,9 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.client.HttpClientErrorException;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import javax.naming.NamingException;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -70,9 +72,47 @@ public class UserAuthControllerTest extends CommonTestController {
 	@Autowired
 	private UserMapper userMapper;
 
+	/** Fake-Mailer-Port, sync mit spring.mail.* in src/test/resources/application.yml. */
+	private static final int FAKE_SMTP_PORT = 2525;
+
 	@BeforeEach
-	public void initFakeMailer() throws NamingException {
-		smtpServer = SimpleSmtpServer.start(2525);
+	public void initFakeMailer() {
+		// dumbster 1.6 (Jahr 2005): SimpleSmtpServer.start(int) ist racy — das
+		// notifyAll() des Accept-Threads kann vor diesem wait() landen (lost
+		// wakeup), dann blockiert start() ewig. Beobachtet als 45/58-min-CI-Fork-
+		// Hangs in dieser Klasse (Thread-Dumps 2026-12-27, nightly Run #1 + ci-main).
+		// --> Accept-Loop selbst starten und nur per TCP-Port-Probe auf Ready warten.
+		smtpServer = new SimpleSmtpServer(FAKE_SMTP_PORT);
+		Thread acceptThread = new Thread(smtpServer, "dumbster-smtp-" + FAKE_SMTP_PORT);
+		acceptThread.setDaemon(true);
+		acceptThread.start();
+		awaitSmtpPortOpen(FAKE_SMTP_PORT);
+	}
+
+	/**
+	 * Wartet, bis der Fake-Mailer den Port wirklich bindet. Falls das nicht
+	 * klappt (z. B. Port belegt), schlägt der Test nach 10 s sauber fehl
+	 * statt den Fork zu hängen.
+	 */
+	private static void awaitSmtpPortOpen(int port) {
+		long deadline = System.currentTimeMillis() + 10_000;
+		IOException lastError = null;
+		while (System.currentTimeMillis() < deadline) {
+			try (Socket socket = new Socket()) {
+				socket.connect(new InetSocketAddress("127.0.0.1", port), 500);
+				return; // gebunden + in accept() → Mailer bereit
+			} catch (IOException e) {
+				lastError = e;
+				try {
+					Thread.sleep(50);
+				} catch (InterruptedException ie) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException(
+							"Interrupted while waiting for fake mailer on port " + port, ie);
+				}
+			}
+		}
+		throw new IllegalStateException("Fake SMTP server did not open port " + port, lastError);
 	}
 
 

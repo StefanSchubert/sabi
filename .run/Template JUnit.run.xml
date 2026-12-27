@@ -1,9 +1,42 @@
+<!--
+  ~
+  ~   - Copyright (c) 2026 by Stefan Schubert under the MIT License (MIT).
+  ~   - See project LICENSE file for the detailed terms and conditions.
+  ~
+  ~
+  -->
+
 <component name="ProjectRunConfigurationManager">
   <configuration default="true" type="JUnit" factoryName="JUnit">
     <option name="MAIN_CLASS_NAME" value="" />
     <option name="METHOD_NAME" value="" />
     <option name="TEST_OBJECT" value="class" />
-    <option name="VM_PARAMETERS" value="-ea -javaagent:$PROJECT_DIR$/../../../maven/repository/org/springframework/spring-instrument/7.1.0/spring-instrument-7.1.0.jar -javaagent:$PROJECT_DIR$/../../../maven/repository/org/mockito/mockito-core/5.24.0/mockito-core-5.24.0.jar" />
+    <!--
+      Why two javaagents in this template? Details: DEVELOPERS_MANUAL.md, sections
+      "EclipseLink javaagent" and "Mockito javaagent (test JVM only)".
+
+      1. spring-instrument: EclipseLink needs JPA runtime weaving (we use EclipseLink,
+         not Hibernate). `mvn test` picks the agent up automatically via Surefire; when
+         running tests directly from the IDE it must be attached here as a VM option.
+
+      2. mockito-core: Mockito's inline mock maker no longer self-attaches reliably
+         (JDK 21+ warns about it, future JDKs will disable runtime self-attachment), so
+         the agent is pre-attached explicitly. Only needed in test JVMs — the Spring
+         Boot application run-config does NOT need it.
+
+      Both jar paths below use IntelliJ's built-in $USER_HOME$ macro (expands to the
+      user's home directory) — no machine-specific checkout depth. This assumes the
+      default local Maven repository location (~/.m2/repository). If your local repo
+      lives at a custom location (Maven settings.xml override / -Dmaven.repo.local),
+      create an IntelliJ path macro M2_REPO (Settings → Path → Path: M2_REPO = your
+      local repo) and replace $USER_HOME$/.m2/repository with $M2_REPO$ here.
+
+      Both jar versions must match the Spring Boot parent POM
+      (spring-framework.version / mockito.version — see DEVELOPERS_MANUAL.md for how
+      to look them up). After bumping the Spring Boot parent, check that both
+      versions are still current.
+    -->
+    <option name="VM_PARAMETERS" value="-ea -javaagent:${M2_REPO}/org/springframework/spring-instrument/7.1.0/spring-instrument-7.1.0.jar -javaagent:${M2_REPO}/org/mockito/mockito-core/5.24.0/mockito-core-5.24.0.jar" />
     <method v="2">
       <option name="Make" enabled="true" />
     </method>

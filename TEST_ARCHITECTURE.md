@@ -281,6 +281,13 @@ Configured in `sabi-server/pom.xml` (Surefire 3.7.0):
 
 ## 8. Change log of this architecture
 
+- **2026-12-27**: `UserAuthControllerTest` no longer uses dumbster's static
+  `SimpleSmtpServer.start(int)` (dumbster 1.6, dated 2005 — lost-wakeup race:
+  the accept thread's `notifyAll()` can land before the caller's `wait()`, then
+  the fork hangs forever; identified via CI thread dumps after nightly run #1
+  and the ci-main full-suite fork-timeout). The test now starts dumbster's
+  accept loop itself and probes TCP port 2525 with a 10 s timeout, so a bind
+  failure fails the test cleanly instead of hanging the fork.
 - **2026-12-27**: CI nightly split into three parallel jobs (captcha / Module /
   Integration) after run #1 showed the old single job's `ModuleTestSuite` step
   hanging for 58+ min on the GitHub runner (local baseline, same `forkCount=2`:
