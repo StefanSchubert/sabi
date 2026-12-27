@@ -25,8 +25,8 @@ as four workflows (see `.github/workflows/README.md`):
 | Workflow | Trigger | What runs for `sabi-server` |
 |---|---|---|
 | `ci-fast.yml` | push / PR on `develop` | `mvn test -Dtest=DeveloperTestSuite,ServiceTestSuite` (both fast suites in one call) + captcha `mvn test` |
-| `ci-nightly.yml` | daily schedule on `develop` + manual dispatch | `mvn test -Dtest=ModuleTestSuite` and `mvn test -Dtest=IntegrationTestSuite` (separate calls) + captcha `mvn test`; checks out `develop` explicitly |
-| `ci-main.yml` | push / PR on `main` | `mvn test` — the **full suite** (all four categories, every class once) + captcha `mvn test` |
+| `ci-nightly.yml` | daily schedule on `develop` + manual dispatch | `mvn test -Dtest=ModuleTestSuite` and `mvn test -Dtest=IntegrationTestSuite` (separate calls, **parallel jobs**, each with `-Dsurefire.timeout=2700` fork hang-guard) + captcha `mvn test`; checks out `develop` explicitly |
+| `ci-main.yml` | push / PR on `main` | `mvn test` — the **full suite** (all four categories, every class once, with `-Dsurefire.timeout=2700` fork hang-guard) + captcha `mvn test` |
 | `security-dependency-check.yml` | weekly schedule + manual dispatch (branch choice) | OWASP dependency checks only, no tests |
 
 All sabi-server invocations in CI additionally pass
@@ -185,7 +185,14 @@ Configured in `sabi-server/pom.xml` (Surefire 3.7.0):
   `-Dsabi.surefire.forkCount=2` explicitly**, because GitHub-hosted runners have
   just 2 vCPU / 7 GB RAM; six forks × (heap capped 2 GB + MariaDB container)
   would OOM/oversaturate them. The JVM heap caps below are identical everywhere —
-  only the fork count differs, and only where CI says so.
+  only the fork count differs, and only where CI says so. The nightly and main
+  workflows additionally pass **`-Dsurefire.timeout=2700`** (Surefire
+  `forkedProcessTimeoutInSeconds`, verified with Surefire 3.7.0): a forked test
+  JVM that is not done after 45 min is terminated with an explicit
+  "There was a timeout in the fork" build error. Background: nightly run #1
+  (2026-12-27) sat in `ModuleTestSuite` for 58+ min on the GitHub runner without
+  completing (local baseline with the same `forkCount=2`: 3 min 07 s) — the
+  guard turns that class of hang into an early, diagnosable failure.
 - **JVM memory is capped**: `-Xmx2g -XX:MaxMetaspaceSize=1g` in `argLine`.
   Without the cap each fork would default to ~¼ of host RAM (8 GB) and several
   forks together would exhaust the machine.
@@ -274,6 +281,13 @@ Configured in `sabi-server/pom.xml` (Surefire 3.7.0):
 
 ## 8. Change log of this architecture
 
+- **2026-12-27**: CI nightly split into three parallel jobs (captcha / Module /
+  Integration) after run #1 showed the old single job's `ModuleTestSuite` step
+  hanging for 58+ min on the GitHub runner (local baseline, same `forkCount=2`:
+  3 min 07 s). Both suite invocations now carry `-Dsurefire.timeout=2700` as a
+  fork hang-guard, and failing jobs upload surefire reports + Docker state as
+  artifacts. `ci-main.yml` (full suite) received the same guard + artifact and
+  the MariaDB image pre-pull. No test class was moved or re-tagged.
 - **2026-12-26**: consolidation (this document).
   - `IntegrationTestSuite` now scans the whole `de.bluewhale.sabi` root; before,
     it missed `de.bluewhale.sabi.services`(+`.sync`) and 12 IntegrationTest-tagged
