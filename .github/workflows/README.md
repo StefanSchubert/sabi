@@ -54,41 +54,63 @@ Läufe testen immer den aktuellen develop-Stand.**
 **Manuell starten:** Actions → *CI – Nightly Integration (develop)* →
 *Run workflow*. Braucht keinen Branch-Input, keine Commits.
 
-**Ablauf (ein Job):**
-1. Sanitätscheck `docker info` – schlägt sofort fehl, wenn der Runner kein
-   Docker hat (Fail vor dem teuren Testlauf).
-2. `sabi-boundary` lokal installieren.
-3. CAPTCHA-Tests.
-4. `mvn -B test "-Dtest=ModuleTestSuite" -Dsabi.surefire.forkCount=2`
-   (15 Klassen, echter Spring-Web-Context + ein MariaDB-Testcontainer je Fork)
-5. `mvn -B test "-Dtest=IntegrationTestSuite" -Dsabi.surefire.forkCount=2`
-   (37 Klassen, echte MariaDB/EclipseLink/Flyway via Docker)
+**Ablauf (drei parallele Jobs):**
+1. `CAPTCHA Tests (develop)`: CAPTCHA-Tests (`cd captcha && mvn -B test`),
+   Timeout 10 min.
+2. `Module API Tests (develop)`: Docker-Sanitätscheck + Pre-Pull des gepinnten
+   MariaDB-Images, `sabi-boundary` lokal installieren, dann
+   `mvn -B test "-Dtest=ModuleTestSuite" -Dsabi.surefire.forkCount=2 -Dsurefire.timeout=2700`
+   (15 Klassen, echter Spring-Web-Context + ein MariaDB-Testcontainer je Fork),
+   Timeout 60 min.
+3. `Integration Tests (develop)`: wie 2., mit
+   `mvn -B test "-Dtest=IntegrationTestSuite" -Dsabi.surefire.forkCount=2 -Dsurefire.timeout=2700`
+   (37 Klassen, echte MariaDB/EclipseLink/Flyway via Docker), Timeout 60 min.
 
-**Warum getrennte Aufrufe (nicht ein Call mit zwei Suits)?** Ein Fehlschlag
-bleibt im Log eindeutig einer Suite zugeordnet, und ein Fehler der Module/API-Suite
-blockiert die Integration-Suite nicht.
+**Warum parallele Jobs (Stand 2026-12-27)?** Im alten Einzel-Job hat die
+ModuleTestSuite allein das komplette 60-min-Budget aufgebraucht (Run #1: nach
+58 min noch aktiv, Job vom Timeout gekillt) – die IntegrationTestSuite kam nie
+zur Ausführung. Parallele Jobs entkoppeln die Suiten: Wall-Clock = längster
+Job, und eine hängende Suite verhungert die andere nicht mehr. Jeder Fehlschlag
+bleibt im Log eindeutig einem Job zugeordnet.
+
+**Hang-Guard:** `-Dsurefire.timeout=2700` beendet einen forkten Test-JVM, der
+nach 45 min nicht fertig ist, mit explizitem "There was a timeout in the
+fork"-Buildfehler (mit Surefire 3.7.0 verifiziert) – statt still das
+Job-Timeout zu fressen. Bei Fehlschlag werden Surefire-Reports plus
+`docker ps`/`docker images`-Zustand als Artefakt (30 Tage) hochgeladen, damit
+die Hang-Analyse an den Surefire-Reports möglich ist (welche Klassen liefen,
+welche nie).
 
 **Docker/Testcontainers:** Die `ubuntu-latest`-Runner haben Docker Engine
 vorinstalliert und laufen. Testcontainers (MariaDB 12.2.2, gepinnt in
 `util.TestContainerVersions`) funktioniert ohne zusätzliche Schritte; der im Pom
 gesetzte `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock` ist der
-korrekte Pfad dort.
+korrekte Pfad dort. Das große MariaDB-Image wird zusätzlich pro Job vorab
+gepullt (Pre-Pull), damit ein langsamer Pull nicht mitten im getimten Testlauf
+passiert – das Image-Tag in der Workflow-Datei muss mit
+`util.TestContainerVersions` synchron gehalten werden.
 
 **Concurrency:** `cancel-in-progress: false` – Nightly-Runs sollen zu Ende laufen;
-Timeout: 60 min.
+die Job-Timeouts (10/60/60 min) + Fork-Timeout garantieren, dass auch steckende
+Läufe spätestens nach ~55 min enden.
 
 ## C. `ci-main.yml` – Qualitätsschranke auf `main`
 
 **Trigger:** Push auf `main`, Pull Requests mit Zielbranch `main`.
 
 **Ablauf (ein Job):**
-1. Sanitätscheck `docker info`
+1. Docker-Sanitätscheck + Pre-Pull des gepinnten MariaDB-Images
 2. CAPTCHA-Tests
 3. `sabi-boundary` lokal installieren
-4. **Vollständige Suite:** `cd sabi-server && mvn -B test -Dsabi.surefire.forkCount=2`
+4. **Vollständige Suite:** `cd sabi-server && mvn -B test -Dsabi.surefire.forkCount=2 -Dsurefire.timeout=2700`
    – alle 62 Test-Klassen, jede genau einmal, alle vier Kategorien
    (`mvn test` = Full Suite nach TEST_ARCHITECTURE.md §3)
 5. `sabi-webclient` + GenericPiMetricsEndpoint kompilieren
+
+**Hang-Guard:** wie `ci-nightly.yml` – `-Dsurefire.timeout=2700` beendet einen
+forkten Test-JVM nach 45 min mit explizitem Fehler; bei Fehlschlag werden
+Surefire-Reports + `docker ps`/`docker images`-Zustand als Artefakt (30 Tage)
+hochgeladen (`main-full-suite-diagnostics-<run_id>`).
 
 **Kein OWASP-Check hier** – siehe `security-dependency-check.yml` unten.
 **Concurrency:** `cancel-in-progress: false` (Quality Gate – Läufe sollen zu Ende laufen);
@@ -283,7 +305,7 @@ entfällt ab dem zweiten Lauf.
 | Workflow | `timeout-minutes` | Concurrency-Gruppe | `cancel-in-progress` |
 |---|---|---|---|
 | ci-fast | 25 | `ci-fast-${{ github.workflow }}-${{ github.ref }}` | true |
-| ci-nightly | 60 | `ci-nightly-develop` | false |
+| ci-nightly | 10 (captcha) / 60 (module) / 60 (integration) – parallele Jobs | `ci-nightly-develop` | false |
 | ci-main | 60 | `ci-main-${{ github.workflow }}-${{ github.ref }}` | false |
 | security-dependency-check | 60 | `security-dependency-check-${branch}` | false |
 

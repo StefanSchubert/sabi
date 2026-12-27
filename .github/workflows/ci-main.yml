@@ -12,6 +12,12 @@
 # Docker: Testcontainers läuft auf den ubuntu-latest Runnern ohne Extra-Setup;
 # forkCount=2 für die GitHub-Runner-Ressourcen (2 vCPU / 7 GB RAM) – Pom-Default
 # bleibt lokal bei 6, s. TEST_ARCHITECTURE.md §5.
+#
+# Hang-Guard (wie ci-nightly.yml, Stand 2026-12-27): -Dsurefire.timeout=2700
+# beendet einen forkten Test-JVM, der nach 45 min nicht fertig ist, mit
+# explizitem "There was a timeout in the fork"-Buildfehler; bei Fehlschlag
+# werden Surefire-Reports + Docker-Zustand als Artefakt hochgeladen. Das große
+# MariaDB-Image wird vorab gepullt (sync mit util.TestContainerVersions).
 
 name: CI – Full Tests (main)
 
@@ -55,9 +61,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-maven-
 
-      # Sanitätscheck Docker-Verfügbarkeit (Testcontainers für Integration Suite)
-      - name: Verify Docker is available for Testcontainers
-        run: docker info
+      # Sanitätscheck Docker-Verfügbarkeit (Testcontainers für die Full Suite)
+      # + Pre-Pull des gepinnten MariaDB-Images, damit ein langsamer/defekter
+      # Pull nicht mitten im (getimten) Testlauf passiert.
+      - name: Prepare Docker (sanity check + image pre-pull)
+        run: |
+          docker info
+          # sync mit util.TestContainerVersions.MARIADB_12_2_2 halten
+          docker pull mariadb:12.2.2
 
       # CAPTCHA: Unit-Tests (2 Klassen, in-prozess auf ephemeralen Port)
       - name: CAPTCHA Tests
@@ -71,8 +82,29 @@ jobs:
       # SABI-Server: FULL SUITE – alle vier Kategorien, jede Test-Klasse
       # genau einmal. Die vier *Suite.java-Klassen treffen nicht auf die
       # Surefire-Standard-Include-Pattern, daher kein doppeltes Ausführen.
+      # surefire.timeout=2700: Fork, der nach 45 min nicht fertig ist, wird
+      # beendet → expliziter "timeout in the fork"-Fehler statt stummer
+      # Budget-Fresserei (s. Kopfkommentar).
       - name: SABI-Server Full Suite (all four categories)
-        run: cd sabi-server; mvn -B test -Dsabi.surefire.forkCount=2 --file pom.xml
+        run: cd sabi-server; mvn -B test -Dsabi.surefire.forkCount=2 -Dsurefire.timeout=2700 --file pom.xml
+
+      # Bei Fehlschlag: Surefire-Reports + Docker-Zustand für die Hang-Analyse
+      - name: Collect Docker state (on failure)
+        if: failure()
+        run: |
+          docker ps -a > main-docker-ps.txt 2>&1 || true
+          docker images > main-docker-images.txt 2>&1 || true
+
+      - name: Upload test diagnostics (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: main-full-suite-diagnostics-${{ github.run_id }}
+          path: |
+            sabi-server/target/surefire-reports/
+            main-docker-ps.txt
+            main-docker-images.txt
+          retention-days: 30
 
       # SABI-Webclient: Kompilierung prüfen (keine Unit-Tests in diesem Modul)
       - name: SABI-Webclient App
