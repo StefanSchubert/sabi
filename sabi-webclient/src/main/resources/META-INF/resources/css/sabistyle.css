@@ -1258,3 +1258,43 @@ body.dark-mode .credits-who a {
     }
 }
 
+
+/* Shared request status. Keep controls usable while a request is in flight. */
+#request-status:not(:empty) {
+    position: fixed;
+    z-index: 2000;
+    top: calc(env(safe-area-inset-top, 0px) + 1rem);
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.75rem 1rem;
+    width: max-content;
+    max-width: 90vw;
+    color: var(--sabi-text);
+    background: var(--sabi-surface);
+    border: 1px solid var(--sabi-border);
+    border-radius: var(--sabi-radius);
+    box-shadow: var(--sabi-shadow-lg);
+    pointer-events: none;
+}
+
+#request-status:not(:empty)::before {
+    content: "";
+    width: 1rem;
+    height: 1rem;
+    border: 0.18rem solid var(--sabi-primary);
+    border-right-color: transparent;
+    border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #request-status:not(:empty)::before {
+        animation: sabi-spin 0.8s linear infinite;
+    }
+}
+
+@keyframes sabi-spin {
+    to { transform: rotate(360deg); }
+}

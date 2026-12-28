@@ -41,6 +41,7 @@
 </h:head>
 
 <h:body styleClass="#{userSession.bodyStyleClass}">
+    <ui:include src="/template/requestStatus.xhtml"/>
 
     <main id="content"><ui:insert name="content">Sorry content is missing. Report to site owner.</ui:insert></main>
     <footer id="footer"><ui:include src="/template/footer.xhtml"/></footer>

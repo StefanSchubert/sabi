@@ -40,6 +40,7 @@
 </h:head>
 
 <h:body styleClass="splashscreen">
+    <ui:include src="/template/requestStatus.xhtml"/>
     <ui:remove>
         <!--
     We specify prependId="false" on the form as otherwise the JSF framework will prefix the parameters with the ID of the form.
@@ -210,7 +211,7 @@
                 button.disabled = true;
                 hide();
 
-                fetch('/webclient/passkey/login/options', {
+                sabiFetch('/webclient/passkey/login/options', {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: {'Content-Type': 'application/json'},
@@ -240,7 +241,7 @@
                             // passkey is registered for this account — show the localized message.
                             throw new Error(i18n('cancelled'));
                         }
-                        return fetch('/webclient/passkey/login/verify', {
+                        return sabiFetch('/webclient/passkey/login/verify', {
                             method: 'POST',
                             credentials: 'same-origin',
                             headers: {'Content-Type': 'application/json'},

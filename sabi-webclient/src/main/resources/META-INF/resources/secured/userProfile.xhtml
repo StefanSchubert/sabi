@@ -473,7 +473,7 @@
 
                     function loadStatus() {
                         showBusy();
-                        fetch('/webclient/passkey/status', {credentials: 'same-origin'})
+                        sabiFetch('/webclient/passkey/status', {credentials: 'same-origin'})
                             .then(function (response) {
                                 return response.json().then(function (data) {
                                     if (!response.ok) {
@@ -503,7 +503,7 @@
                         }
                         showBusy();
 
-                        fetch('/webclient/passkey/register/options', {
+                        sabiFetch('/webclient/passkey/register/options', {
                             method: 'POST',
                             credentials: 'same-origin',
                             headers: {'Content-Type': 'application/json'},
@@ -523,7 +523,7 @@
                                 });
                             })
                             .then(function (credential) {
-                                return fetch('/webclient/passkey/register/verify', {
+                                return sabiFetch('/webclient/passkey/register/verify', {
                                     method: 'POST',
                                     credentials: 'same-origin',
                                     headers: {'Content-Type': 'application/json'},
@@ -559,7 +559,7 @@
                             return;
                         }
                         showBusy();
-                        fetch('/webclient/passkey/credential', {
+                        sabiFetch('/webclient/passkey/credential', {
                             method: 'DELETE',
                             credentials: 'same-origin'
                         })
