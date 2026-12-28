@@ -25,17 +25,6 @@
 
             <h:form id="measureform">
 
-                <ui:remove>
-                    <!-- Request Wheel -->
-                </ui:remove>
-                <p:ajaxStatus onstart="PF('statusDialog').show()" onsuccess="PF('statusDialog').hide()"/>
-                <p:dialog widgetVar="statusDialog" modal="true" draggable="false" closable="false" resizable="false"
-                          showHeader="false">
-                    <div class="p-text-center">
-                        <i class="pi pi-spinner loading-icon"/>
-                    </div>
-                </p:dialog>
-
                 <!--
                     Die ID des zu bearbeitenden Datensatzes muss als Hidden-Field mitgeschickt werden,
                     damit MeasurementServiceImpl.save() zwischen POST (neu) und PUT (Update) unterscheiden kann.

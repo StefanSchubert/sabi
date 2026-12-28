@@ -284,7 +284,7 @@
                 }
                 var formData = new FormData();
                 formData.append('file', fileInput.files[0]);
-                fetch(SABI_CONTEXT_PATH + '/secured/coralPhoto?coralId=' + coralId, { method: 'POST', body: formData })
+                sabiFetch(SABI_CONTEXT_PATH + '/secured/coralPhoto?coralId=' + coralId, { method: 'POST', body: formData })
                     .then(function(resp) {
                         if (!resp.ok) {
                             if (errorEl) { errorEl.textContent = SABI_CORAL_PHOTO_SIZE_ERROR_MSG; errorEl.style.display = 'block'; }

@@ -53,17 +53,6 @@
             <p:panel header="#{msg['plague.center.addrecord.h']}" styleClass="yellowColoredPanel">
 
                 <h:form id="plagueform">
-                    <ui:remove>
-                        <!-- Request Wheel -->
-                    </ui:remove>
-                    <p:ajaxStatus onstart="PF('statusDialog').show()" onsuccess="PF('statusDialog').hide()"/>
-                    <p:dialog widgetVar="statusDialog" modal="true" draggable="false" closable="false" resizable="false"
-                              showHeader="false">
-                        <div class="p-text-center">
-                            <i class="pi pi-spinner loading-icon"/>
-                        </div>
-                    </p:dialog>
-
                     <p:panelGrid columns="2" style="border:2;">
 
                         <p:outputLabel for="tankselection" value="#{msg['common.tankchoice.l']}"/>

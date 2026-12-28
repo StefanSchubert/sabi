@@ -256,7 +256,7 @@
             }
             var formData = new FormData();
             formData.append('file', fileInput.files[0]);
-            fetch('/secured/fishPhoto?fishId=' + fishId, { method: 'POST', body: formData })
+            sabiFetch('/secured/fishPhoto?fishId=' + fishId, { method: 'POST', body: formData })
                 .then(function(resp) {
                     if (!resp.ok) {
                         // Server rejected the upload (e.g. file too large) — show error, keep dialog open
