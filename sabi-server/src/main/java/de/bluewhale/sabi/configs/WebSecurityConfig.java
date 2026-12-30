@@ -56,8 +56,12 @@ public class WebSecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/index.html").permitAll()
                         // Security Infos according to https://securitytxt.org
                         .requestMatchers(HttpMethod.GET, "/.well-known/security.txt").permitAll()
-                        // Allow Monitoring Endpoint
-                        .requestMatchers(HttpMethod.GET, "/actuator/**").permitAll()
+                        // Allow Monitoring Endpoints (issue #42): the external uptime monitor needs
+                        // /actuator/health, Prometheus on deepspace-9 scrapes /actuator/prometheus
+                        // directly over the LAN (unauthenticated). Everything else requires a JWT;
+                        // the public nginx on blackpearl4u only releases /actuator/health.
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         // The container's /error dispatch (sendError forward) executes as ANONYMOUS.
                         // It must not hit the FR-050 401 entry point — otherwise a legitimate
                         // AccessDenied (403) response gets rewritten to 401 for the client.

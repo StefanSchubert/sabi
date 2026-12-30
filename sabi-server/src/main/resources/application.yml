@@ -45,7 +45,9 @@ management:
   endpoint:
     health:
       enabled: true
-      show-details: always
+      # issue #42: details only for authenticated users – the public uptime
+      # monitor (/actuator/health) gets status UP without environment details.
+      show-details: when-authorized
     info:
       enabled: true
     metrics:

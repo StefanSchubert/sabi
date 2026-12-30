@@ -79,8 +79,12 @@ public class WebSecurityConfig {
                         // exists — verify completes the session server-side. The other passkey
                         // proxy endpoints (status/register/credential) fall into anyRequest().authenticated().
                         .requestMatchers(path.matcher("/webclient/passkey/login/**")).permitAll()
-                        // Allow Monitoring Endpoint
-                        .requestMatchers(path.matcher(HttpMethod.GET, "/actuator/**")).permitAll()
+                        // Allow Monitoring Endpoints (issue #42): the external uptime monitor needs
+                        // /actuator/health, Prometheus on deepspace-9 scrapes /actuator/prometheus
+                        // directly over the LAN (unauthenticated). Everything else requires
+                        // authentication; the public nginx on shangri-la only releases /actuator/health.
+                        .requestMatchers(path.matcher(HttpMethod.GET, "/actuator/health")).permitAll()
+                        .requestMatchers(path.matcher(HttpMethod.GET, "/actuator/prometheus")).permitAll()
                         // all others require authentication
                         .anyRequest().authenticated()
                 )

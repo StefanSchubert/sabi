@@ -17,10 +17,14 @@
     weiterhin swagger-ui 5.36.0; auf Central existiert kein neuerer Webjar
     (latest 5.36.0, Metadata lastUpdated 2026-11-23). CVE bleibt offen,
     Suppression wird beibehalten.
-  - Erreichbarkeit Produktion: Der captcha-Service läuft nur intern
-    (blackpearl4u:8081, nginx proxed /captcha nicht nach außen, Port 8081
-    ist öffentlich nicht erreichbar). Die reale Angriffsfläche ist daher
-    minimal.
+  - Erreichbarkeit Produktion (Stand 2026-12-30): Der captcha-Service IST
+    öffentlich erreichbar: Nginx auf blackpearl4u proxed /captcha nach außen
+    (https://api.sabi-project.net/captcha/, TLS:443). Nur der Direktpfad auf
+    Port 8081 wird durch die Fritzbox-Firewall blockiert. SEIT 2026-12-30 ist
+    springdoc im prod-Profil deaktiviert (SPRING_PROFILES_ACTIVE=prod via
+    captchaBE.service + application-prod.yml) und Nginx blockt /captcha/
+    swagger-ui bzw. /captcha/v3/api-docs/ zusätzlich mit 403 – das betroffene
+    DOMPurify-JS wird in Produktion daher nicht mehr ausgeliefert.
 
   Review-Plan: Wenn springdoc ein Release veröffentlicht, das einen swagger-ui
   mit DOMPurify >= 3.5.x bundelt: springdoc.openapiv2.version in captcha/pom.xml

@@ -7,6 +7,8 @@ After=network-online.target
 User=captcha
 Restart=on-failure
 WorkingDirectory=/var/captcha
+# Prod-Profil aktiviert: deaktiviert springdoc/swagger-ui via application-prod.yml (issue #42)
+Environment="SPRING_PROFILES_ACTIVE=prod"
 ExecStart=/usr/local/share/sdkman/candidates/java/current/bin/java \
     -Djava.io.tmpdir=/var/captcha/tmp \
     -XX:-UsePerfData \

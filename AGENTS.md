@@ -530,6 +530,28 @@ docker compose run --rm flyway
 
 ---
 
+## Production Raspberry Pis: Read-Only for the Agent (MANDATORY)
+
+**Problem (incident 2026-12-30):** the agent applied nginx config changes directly to the
+production Pis (shangri-la, blackpearl4u) via SSH after receiving "Ja, umsetzen" — which the
+user meant as *prepare* the change in the repo, not *roll it out to production*. The agent
+cannot know when a production change is acceptable: today traffic is minimal, later changes
+must respect maintenance windows, and the owner may be unavailable at exactly the moment an
+incident fix would need a deploy.
+
+**Rules:**
+- **Read access on the production Pis is allowed** (`ssh -o BatchMode=yes pi@shangri-la` /
+  `pi@blackpearl4u`): inspect configs, check service state, read logs — anything read-only.
+- **NO mutating changes in production** (no writing system files, no `systemctl
+  restart/reload`, no stopping services, no installs) **unless the user explicitly releases
+  that specific rollout at that specific moment.** "Approve implementing the change" does NOT
+  mean "deploy it now".
+- Prepare everything in the repo (templates, playbooks) and hand over a ready-to-run rollout
+  plan; the user runs the production deploy themselves or explicitly tells the agent to do it.
+- When in doubt whether an action is read-only or mutating: ask first.
+
+---
+
 ## Backend Logging: PII Rules (MANDATORY)
 
 **Email addresses and user names are personal data (GDPR/DSGVO) and MUST NOT appear in log files.**

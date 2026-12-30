@@ -1,0 +1,15 @@
+# Prod-Profil für captcha-service (blackpearl4u).
+# Wird geladen wenn SPRING_PROFILES_ACTIVE=prod gesetzt ist (via systemd,
+# siehe devops/ansible/captchaBE.service). Dev/Docker laufen ohne dieses
+# Profil und behalten damit die Swagger-UI unter localhost (8081).
+
+# No API doc in production (issue #42):
+# Die Swagger-UI war unter https://api.sabi-project.net/captcha/swagger-ui.html
+# öffentlich erreichbar (springdoc lief ohne Profil-Gate). Jetzt deaktiviert;
+# nginx auf blackpearl4u blockt /captcha/swagger-ui und /captcha/v3/api-docs
+# zusätzlich mit 403 (templates/nginx-blackpearl4u.conf).
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false

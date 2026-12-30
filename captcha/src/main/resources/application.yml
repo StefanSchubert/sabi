@@ -13,14 +13,19 @@ challenge:
 debug: false
 management:
   endpoint:
+    health:
+      # issue #42: uniform to FE/BE – no details for anonymous callers.
+      show-details: when-authorized
     metrics:
       enabled: true
     prometheus:
       enabled: true
+  # Uniform to FE/BE (issue #42): only the four monitoring endpoints are exposed.
+  # Previously '*' – that left env/loggers/threaddump publicly reachable.
   endpoints:
     web:
       exposure:
-        include: '*'
+        include: metrics,health,info,prometheus
   metrics:
     export:
       prometheus:
